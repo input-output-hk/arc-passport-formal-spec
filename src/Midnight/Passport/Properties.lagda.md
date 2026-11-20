@@ -21,6 +21,10 @@ local/global instances are in `Midnight.Passport.ArchitectureAccounting`.
 Proof implementation is in `Midnight.Passport.PropertiesProof`, using the
 existing `Flow` descent and `QueryRouting` route through every wiring layer.
 
+This architecture is the component sketch in `Midnight.Passport.Semantics`,
+not the pinned account contract. Its channel interpretation does not specify
+recovery calls or guardian exchanges.
+
 ```agda
 {-# OPTIONS --safe #-}
 
