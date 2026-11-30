@@ -31,12 +31,12 @@ module Execution
 
   module Deployment
     (TBDᶜ SYNCᶜ : Channel)
-    (SignRequest Signature ShareRequest ShareResponse : Set)
+    (SignRequest Signature : Set)
     (WitnessRequest WitnessResponse LedgerWrite WalletState : Set)
     (UserRequest ChainResult : Set) where
 
     module D = A.Execution.Deployment Authorized authorized? TBDᶜ SYNCᶜ
-      SignRequest Signature ShareRequest ShareResponse
+      SignRequest Signature
       WitnessRequest WitnessResponse LedgerWrite WalletState UserRequest ChainResult
     module L = Local.Execution.MachineInterface Authorized authorized?
       TBDᶜ SignRequest Signature LedgerWrite

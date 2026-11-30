@@ -94,6 +94,6 @@ of an honest rejected event. All ten passed, together with the fifteen structure
 ledger checks; the temporary IO runner and build outputs are not part of the
 specification.
 
-This execution exercises custody event admission and reporting, not a running
-deployment of the eight surrounding architecture components. The whole-architecture
-claim is the parameterized theorem, conditional on the stated relay laws.
+These runs exercise custody event admission and reporting, not the surrounding
+deployment. Whole-architecture preservation is a theorem conditional on the
+stated passport-key relay laws.
