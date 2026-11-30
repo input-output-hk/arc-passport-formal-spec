@@ -17,10 +17,8 @@
 --     two injectivity facts, all discharged here;
 --   * a tensor — `⊗₁-routesˡ/ʳ`, unconditional.
 --
--- The two `⊗ʷ` levels the path passes through on the right are one generic
--- module, applied twice; the level it enters on the left is its own, since the
--- balance wire is that factor's whole codomain. Everything is generic in the
--- `ChannelModel` and takes the factors as parameters: letting Agda invert an
+-- Skip the indexer on the left, then take custody on the left of the remaining tensor.
+-- The levels take their factors as parameters: letting Agda invert an
 -- architecture term exhausts the heap.
 ------------------------------------------------------------------------
 
@@ -250,7 +248,7 @@ module _ {cm : ChannelModel} (mm : MachineModel cm) (let open MachineModel mm)
         ∙ʳ (⊗₁-routesˡ {M₁ = F} {M₂ = G} (selPort F (ϵ ⊗R)) ∙ʳ rest))
 
   ------------------------------------------------------------------------
-  -- The architecture's three levels, and the two `∘` links above them
+  -- The two tensor levels and the two composition links above them
   ------------------------------------------------------------------------
 
   private
@@ -261,20 +259,15 @@ module _ {cm : ChannelModel} (mm : MachineModel cm) (let open MachineModel mm)
                (Var JUBJUB-SCHNORR ⊗₀ Var STATE ⊗₀ Var WITNESS-IPC)
     T₂ = boxʷ accountCustody ⊗ʷ T₃
 
-    T₁ : WTerm (Var TBD ⊗₀ Var TBD ⊗₀ Var CHAIN ⊗₀ Var TBD-SYNC)
-               (Var READ-STATE ⊗₀ Var JUBJUB-SCHNORR ⊗₀ Var STATE ⊗₀ Var WITNESS-IPC)
-    T₁ = boxʷ indexer ⊗ʷ T₂
-
     layer2 : WTerm (Var TBD ⊗₀ Var TBD ⊗₀ Var CHAIN ⊗₀ Var TBD-SYNC)
-                   (Var RECOVERY-P5 ⊗₀ Var READ-STATE ⊗₀ Var JUBJUB-SCHNORR
-                    ⊗₀ Var STATE ⊗₀ Var WITNESS-IPC)
-    layer2 = boxʷ recoveryHelpers ⊗ʷ T₁
+               (Var READ-STATE ⊗₀ Var JUBJUB-SCHNORR ⊗₀ Var STATE ⊗₀ Var WITNESS-IPC)
+    layer2 = boxʷ indexer ⊗ʷ T₂
 
     layer1 : WTerm (Var CHAIN) (Var TBD ⊗₀ Var TBD ⊗₀ Var CHAIN ⊗₀ Var TBD-SYNC)
     layer1 = boxʷ didContract ⊗ʷ boxʷ nameService ⊗ʷ idʷ ⊗ʷ boxʷ peerDevices
 
     l2Path : Path layer2 (boxʷ accountCustody)
-    l2Path = ⊗ʳ (⊗ʳ (⊗ˡ here))
+    l2Path = ⊗ʳ (⊗ˡ here)
 
     module C = ⊗ˡLevel (Var STATE ⊗₀ Var WITNESS-IPC)
                        (Var TBD ⊗₀ Var TBD ⊗₀ Var CHAIN) (Var TBD-SYNC)
@@ -282,11 +275,6 @@ module _ {cm : ChannelModel} (mm : MachineModel cm) (let open MachineModel mm)
     module B = ⊗ʳLevel READ-STATE (Var JUBJUB-SCHNORR ⊗₀ Var STATE ⊗₀ Var WITNESS-IPC)
                        unit (Var TBD ⊗₀ Var TBD ⊗₀ Var CHAIN ⊗₀ Var TBD-SYNC)
                        ⟦indexer⟧ ⟦ T₂ ⟧ (ϵ ⊗R)
-    module A = ⊗ʳLevel RECOVERY-P5
-                       (Var READ-STATE ⊗₀ Var JUBJUB-SCHNORR ⊗₀ Var STATE
-                        ⊗₀ Var WITNESS-IPC)
-                       unit (Var TBD ⊗₀ Var TBD ⊗₀ Var CHAIN ⊗₀ Var TBD-SYNC)
-                       ⟦recoveryHelpers⟧ ⟦ T₁ ⟧ (L⊗ (ϵ ⊗R))
 
   -- the contract's own balance port: the whole of its codomain is that wire
   acPort : Port ⟦accountCustody⟧ ⊤ ℕ
@@ -294,26 +282,22 @@ module _ {cm : ChannelModel} (mm : MachineModel cm) (let open MachineModel mm)
 
   -- the balance port on layer 2, and on the two layers composed
   l2Port : Port ⟦ layer2 ⟧ ⊤ ℕ
-  l2Port = selPort ⟦ layer2 ⟧ (L⊗ (L⊗ (ϵ ⊗R)))
+  l2Port = selPort ⟦ layer2 ⟧ (L⊗ (ϵ ⊗R))
 
   private
-    -- the contract's answer discipline, carried up the three levels
+    -- the contract's answer discipline carried up to layer 2
     sC : AnswersOnly acPort → CanAnswer acPort → Server C.Lvl-port
     sC = C.server
 
-    sB : AnswersOnly acPort → CanAnswer acPort → Server B.Lvl-port
-    sB ao ca = B.server (proj₁ (sC ao ca)) (proj₂ (sC ao ca))
-
     l2Server : AnswersOnly acPort → CanAnswer acPort → Server l2Port
-    l2Server ao ca = A.server (proj₁ (sB ao ca)) (proj₂ (sB ao ca))
+    l2Server ao ca = B.server (proj₁ (sC ao ca)) (proj₂ (sC ao ca))
 
-    -- and the query, routed down the same three levels
+    -- and the query routed down the same path
     l2Routes : AnswersOnly acPort → CanAnswer acPort
              → Routing (descend l2Path) l2Port acPort
     l2Routes ao ca =
-      A.routes (proj₁ (sB ao ca)) (proj₂ (sB ao ca))
-        (B.routes (proj₁ (sC ao ca)) (proj₂ (sC ao ca))
-          (C.routes ao ca (id-routes acPort)))
+      B.routes (proj₁ (sC ao ca)) (proj₂ (sC ao ca))
+        (C.routes ao ca (id-routes acPort))
 
 ------------------------------------------------------------------------
 -- The whole route: `⟦passportKey⟧` on top, layer 1 behind
@@ -321,7 +305,7 @@ module _ {cm : ChannelModel} (mm : MachineModel cm) (let open MachineModel mm)
 
   private
     PKdom : ObjTerm
-    PKdom = Var RECOVERY-P5 ⊗₀ Var READ-STATE ⊗₀ Var JUBJUB-SCHNORR
+    PKdom = Var READ-STATE ⊗₀ Var JUBJUB-SCHNORR
               ⊗₀ Var STATE ⊗₀ Var WITNESS-IPC
 
   module _ (gbᵁ : Channel.outType ⟦User⟧) (biᵁ : ℕ → Channel.inType ⟦User⟧) where
@@ -336,12 +320,12 @@ module _ {cm : ChannelModel} (mm : MachineModel cm) (let open MachineModel mm)
       dᵁ _ v = ϵ ⊗R ↑ᵢ biᵁ v
 
       -- the balance query as the passport key forwards it: onto the
-      -- JUBJUB-SCHNORR wire of its domain, the third of five
+      -- JUBJUB-SCHNORR wire of its domain, immediately after READ-STATE
       qᴷ : ⊤ → Channel.outType ⟦ PKdom ⟧₀
-      qᴷ _ = L⊗ (L⊗ (ϵ ⊗R)) ↑ₒ gb
+      qᴷ _ = L⊗ (ϵ ⊗R) ↑ₒ gb
 
       rᴷ : ⊤ → ℕ → Channel.inType ⟦ PKdom ⟧₀
-      rᴷ _ v = L⊗ (L⊗ (ϵ ⊗R)) ↑ᵢ bi v
+      rᴷ _ v = L⊗ (ϵ ⊗R) ↑ᵢ bi v
 
     -- the passport key, as the relay the balance query needs it to be
     pkRelay : Relay ⟦passportKey⟧ ⊤ ℕ

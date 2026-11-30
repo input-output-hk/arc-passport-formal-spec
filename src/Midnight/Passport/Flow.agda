@@ -9,9 +9,6 @@
 -- exactly the value the step did. Only the CHAIN wire carries value
 -- (`wireᵥ`), so every box off the path is value-`Neutral` and the wiring
 -- machines merely relabel.
---
--- Everything here is generic in the `ChannelModel`: elaborating it at the
--- concrete model of `Midnight.Passport.Properties` exhausts the heap.
 ------------------------------------------------------------------------
 
 module Midnight.Passport.Flow where
@@ -38,9 +35,9 @@ module _ {cm : ChannelModel} (mm : MachineModel cm) where
   open MachineModel mm using (⟦architecture⟧; ⟦accountCustody⟧)
   open Descend mm
 
-  -- past the passport key, into layer 2 and down to its third factor
+  -- past the passport key, into layer 2 and down to account custody
   acPath : Path architectureᶜ (boxʷ accountCustody)
-  acPath = ∘ʳ (∘ˡ (⊗ʳ (⊗ʳ (⊗ˡ here))))
+  acPath = ∘ʳ (∘ˡ (⊗ʳ (⊗ˡ here)))
 
   simAC : Sim ⟦architecture⟧ ⟦accountCustody⟧
   simAC = descend acPath
@@ -66,7 +63,6 @@ module _ {cm : ChannelModel} (mm : MachineModel cm)
   wireᵥ-out : ∀ c → Zeroᵥ[ Out ] (wireᵥ c)
   wireᵥ-out TBD            _ = refl
   wireᵥ-out TBD-SYNC       _ = refl
-  wireᵥ-out RECOVERY-P5    _ = refl
   wireᵥ-out READ-STATE     _ = refl
   wireᵥ-out JUBJUB-SCHNORR _ = refl
   wireᵥ-out STATE          _ = refl
@@ -88,7 +84,6 @@ module _ {cm : ChannelModel} (mm : MachineModel cm)
   wiresᵥ-zero []                     _ = 0ᵥ-zero
   wiresᵥ-zero (TBD ∷ xs)             p = ⊗ᵥ-zero 0ᵥ-zero (wiresᵥ-zero xs p)
   wiresᵥ-zero (TBD-SYNC ∷ xs)        p = ⊗ᵥ-zero 0ᵥ-zero (wiresᵥ-zero xs p)
-  wiresᵥ-zero (RECOVERY-P5 ∷ xs)     p = ⊗ᵥ-zero 0ᵥ-zero (wiresᵥ-zero xs p)
   wiresᵥ-zero (READ-STATE ∷ xs)      p = ⊗ᵥ-zero 0ᵥ-zero (wiresᵥ-zero xs p)
   wiresᵥ-zero (JUBJUB-SCHNORR ∷ xs)  p = ⊗ᵥ-zero 0ᵥ-zero (wiresᵥ-zero xs p)
   wiresᵥ-zero (STATE ∷ xs)           p = ⊗ᵥ-zero 0ᵥ-zero (wiresᵥ-zero xs p)
@@ -127,13 +122,12 @@ module _ {cm : ChannelModel} (mm : MachineModel cm)
   -- threads CHAIN through an `idʷ` leg, and no other box touches CHAIN
   flowAC : Preserves (simAC mm) (netVal μ⊤) (netVal μᴬ)
   flowAC = flowᶠ (descendᶠ (acPath mm)
-    ( boxᵥ-neutral (Var RECOVERY-P5 ⊗₀ Var READ-STATE ⊗₀ Var JUBJUB-SCHNORR
+    ( boxᵥ-neutral (Var READ-STATE ⊗₀ Var JUBJUB-SCHNORR
                         ⊗₀ Var STATE ⊗₀ Var WITNESS-IPC) (Var User) tt tt
     , ( boxᵥ-neutral unit (Var TBD) tt tt
       , boxᵥ-neutral unit (Var TBD) tt tt
       , tt
       , boxᵥ-neutral unit (Var TBD-SYNC) tt tt )
-    , boxᵥ-neutral unit (Var RECOVERY-P5) tt tt
     , boxᵥ-neutral unit (Var READ-STATE) tt tt
     , ( boxᵥ-neutral (Var TBD-SYNC) (Var STATE) tt tt
       , boxᵥ-neutral unit (Var WITNESS-IPC) tt tt )

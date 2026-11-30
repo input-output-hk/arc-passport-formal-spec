@@ -39,15 +39,15 @@ module Execution
 
   module Deployment
     (TBDᶜ SYNCᶜ : Channel)
-    (SignRequest Signature ShareRequest ShareResponse : Set)
+    (SignRequest Signature : Set)
     (WitnessRequest WitnessResponse LedgerWrite WalletState : Set)
     (UserRequest ChainResult : Set) where
 
     module D = A.Execution.Deployment Authorized authorized? TBDᶜ SYNCᶜ
-      SignRequest Signature ShareRequest ShareResponse
+      SignRequest Signature
       WitnessRequest WitnessResponse LedgerWrite WalletState UserRequest ChainResult
     module P = Proof.Execution.Deployment Authorized authorized? TBDᶜ SYNCᶜ
-      SignRequest Signature ShareRequest ShareResponse
+      SignRequest Signature
       WitnessRequest WitnessResponse LedgerWrite WalletState UserRequest ChainResult
     open D using (Components; machineModel)
 
@@ -67,7 +67,7 @@ module Execution
         (A.C.report (Sim.π (simAC (machineModel components)) s₀) key)
 
       -- Every reported balance is bounded by genesis plus signed adopted flow;
-      -- an exact answer is available after a transaction-free continuation.
+      -- an exact answer is enabled after a continuation with zero net flow.
       preservation-of-value
         : ForwardsQuery pkRelay → ForwardsAnswer pkRelay
         → NoInvention pkRelay → Responsive pkRelay

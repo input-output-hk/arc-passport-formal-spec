@@ -3,7 +3,7 @@
 open import Relation.Binary.Definitions using (DecidableEquality)
 
 -- The complete Passport diagram with a concrete finalized-ledger custody box.
--- The other eight boxes are implementations supplied by the deployment.
+-- The deployment supplies every box except custody.
 module Passport.AccountCustodyArchitecture
   (Account Asset TxId : Set)
   (_≟Account_ : DecidableEquality Account)
@@ -20,7 +20,7 @@ open import CategoricalCrypto.Machine.Simulation
 import Midnight.Passport.ArchitectureAccounting as Accounting
 open import Midnight.Passport.Flow using (simAC)
 open import Midnight.Passport.Semantics
-  hiding (didContract; nameService; peerDevices; recoveryHelpers; indexer;
+  hiding (didContract; nameService; peerDevices; indexer;
           localWallet; proofServer; passportKey)
 import Passport.AccountCustody
 
@@ -33,7 +33,7 @@ module Execution
 
   module Deployment
     (TBDᶜ SYNCᶜ : Channel)
-    (SignRequest Signature ShareRequest ShareResponse : Set)
+    (SignRequest Signature : Set)
     (WitnessRequest WitnessResponse LedgerWrite WalletState : Set)
     (UserRequest ChainResult : Set) where
 
@@ -53,7 +53,6 @@ module Execution
     channelModel = record
       { ⟦TBD⟧ = TBDᶜ
       ; ⟦TBD-SYNC⟧ = SYNCᶜ
-      ; ⟦RECOVERY-P5⟧ = ShareResponse ⇿ ShareRequest
       ; ⟦READ-STATE⟧ = C.ChainEvent ⇿ ⊥
       ; ⟦JUBJUB-SCHNORR⟧ = Custody.accountChannel
       ; ⟦STATE⟧ = WalletState ⇿ ⊥
@@ -69,12 +68,11 @@ module Execution
         didContract : Machine ⟦ unit ⟧₀ ⟦ Var TBD ⟧₀
         nameService : Machine ⟦ unit ⟧₀ ⟦ Var TBD ⟧₀
         peerDevices : Machine ⟦ unit ⟧₀ ⟦ Var TBD-SYNC ⟧₀
-        recoveryHelpers : Machine ⟦ unit ⟧₀ ⟦ Var RECOVERY-P5 ⟧₀
         indexer : Machine ⟦ unit ⟧₀ ⟦ Var READ-STATE ⟧₀
         localWallet : Machine ⟦ Var TBD-SYNC ⟧₀ ⟦ Var STATE ⟧₀
         proofServer : Machine ⟦ unit ⟧₀ ⟦ Var WITNESS-IPC ⟧₀
         passportKey : Machine
-          ⟦ Var RECOVERY-P5 ⊗₀ Var READ-STATE ⊗₀ Var JUBJUB-SCHNORR
+          ⟦ Var READ-STATE ⊗₀ Var JUBJUB-SCHNORR
             ⊗₀ Var STATE ⊗₀ Var WITNESS-IPC ⟧₀ ⟦ Var User ⟧₀
 
     machineModel : Components → MachineModel channelModel
@@ -82,7 +80,6 @@ module Execution
       { ⟦didContract⟧ = Components.didContract components
       ; ⟦nameService⟧ = Components.nameService components
       ; ⟦peerDevices⟧ = Components.peerDevices components
-      ; ⟦recoveryHelpers⟧ = Components.recoveryHelpers components
       ; ⟦indexer⟧ = Components.indexer components
       ; ⟦accountCustody⟧ = Custody.accountCustody
       ; ⟦localWallet⟧ = Components.localWallet components
