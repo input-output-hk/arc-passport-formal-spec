@@ -12,17 +12,17 @@ open import Conformance.FullAccountGrant P
 open import Conformance.FullAccountGrantSecurity P hiding (identifier)
 open import Conformance.FullAccountLayouts
 open import Conformance.FullAccountSignatureBinding P hiding (signingKey)
-open import Data.Bool.Base using (true)
 open import Data.Empty using (⊥)
-open import Data.List.Base using (List; []; _∷_; take)
+open import Data.List.Base using (List; []; _∷_)
 open import Data.Maybe.Base using (Maybe; just; nothing)
 open import Data.Nat.Base using (ℕ)
-open import Data.Product.Base using (_×_)
+open import Data.Product.Base using (_×_; proj₁; proj₂)
+import Midnight.ContractDSL.SymbolicSigning as Signing
 open import Passport.GrantEffects P using (Issuance; issuanceOf)
 open import Passport.AccountOccurrence P address
 open Runtime using (parseGrantAuth)
 open import Passport.RevocationExclusion P address
-open import Relation.Binary.PropositionalEquality using (_≡_)
+open import Relation.Binary.PropositionalEquality using (_≡_; _≢_)
 
 record Spend (before after : State) : Set where
   field curve : Curve
@@ -31,7 +31,7 @@ record Spend (before after : State) : Set where
         resolved : Resolved event (Runtime.grant curve operation)
         finalState : GrantFinalState curve operation (occurrenceContext event)
           (parseGrantAuth curve operation (occurrenceArguments event))
-          (take 3 (occurrenceArguments event)) before after
+          (Runtime.grantArguments (occurrenceArguments event)) before after
 
   evidence = GrantFinalState.callEvidence finalState
   context = occurrenceContext event
@@ -40,11 +40,11 @@ record Spend (before after : State) : Set where
   recordValue = GrantCallEvidence.grantRecord evidence
   issuance = issuanceOf identifier recordValue
   nonce = number (grantNonce recordValue)
-  signingKey = authorisingKey curve auth
-  request = authorisedRequest curve true operation (self context) auth
-    (grantChallengeAtoms operation (take 3 (occurrenceArguments event))
-      (grantCoin operation context) (parseGrantAuth curve operation (occurrenceArguments event))
-      identifier recordValue) nonce
+  private
+    signed = grantRequest curve operation context (parseGrantAuth curve operation (occurrenceArguments event))
+      (Runtime.grantArguments (occurrenceArguments event)) identifier recordValue
+  signingKey = proj₁ signed
+  request = proj₂ signed
 
 -- ReissuedIn records actual accepted issue occurrences, not equality of endpoint
 -- records. Its absence fixes the retained issuance, even if a map id is reused
@@ -64,6 +64,13 @@ nonceView (recoveryRequest _) = nothing
 RelevantRequestBinding : Key → Request → Key → Request → Set
 RelevantRequestBinding k r k′ r′ =
   k ≡ k′ → encode k r ≡ encode k′ r′ → nonceView r ≡ nonceView r′
+
+HistoricalTokenExclusion : (ownership : Key → Signing.Ownership) → ∀ {s first} → Spend s first → Set
+HistoricalTokenExclusion ownership {first = first} old = ∀ {later final} (trace : Runs.Trace first later)
+  (next : Spend later final) → SameIssuance old trace next →
+  RelevantRequestBinding (Spend.signingKey old) (Spend.request old) (Spend.signingKey next) (Spend.request next) →
+  token (Spend.signingKey old) (Spend.request old) ≢ token (Spend.signingKey next) (Spend.request next)
+  where open Symbolic ownership
 
 signatureMaterial : Curve → Auth → List Value
 signatureMaterial jubjub a = sigR a ∷ sigS a ∷ []

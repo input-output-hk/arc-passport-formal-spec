@@ -8,7 +8,6 @@ module Passport.AccountCustodyProof
   (_≟Asset_ : DecidableEquality Asset)
   (_≟Id_ : DecidableEquality TxId) where
 
-open import Data.Empty using (⊥-elim)
 open import Data.Integer.Base using (ℤ; 0ℤ; +_; _+_; _⊖_)
 import Data.Integer.Properties as ℤ
 open import Data.Maybe.Base using (just; nothing)
@@ -17,7 +16,7 @@ import Data.Nat.Properties as ℕ
 open import Data.Product using (_×_; _,_; proj₁; proj₂)
 open import Data.Unit using (tt)
 open import Relation.Binary.PropositionalEquality using (_≡_; refl; sym; trans; cong; subst; module ≡-Reasoning)
-open import Relation.Nullary.Decidable using (Dec; yes; no)
+open import Relation.Nullary.Decidable using (Dec)
 open import Relation.Nullary.Negation using (¬_)
 
 open import CategoricalCrypto.Channel.Core
@@ -58,27 +57,17 @@ module Execution
 
   receive-adopted : finalize s t ≡ Ledger.accepted (apply s t) →
     receive s (adopted t) ≡ just (apply s t)
-  receive-adopted {s = s} {t = t} eq with decideValid s t
-  ... | yes _ = refl
-  ... | no _ with eq
-  ...   | ()
+  receive-adopted eq rewrite eq = refl
 
   receive-rejected : finalize s t ≡ Ledger.rejected s →
     receive s (rejected t) ≡ just s
-  receive-rejected {s = s} {t = t} eq with decideValid s t
-  ... | no _ = refl
-  ... | yes _ with eq
-  ...   | ()
+  receive-rejected eq rewrite eq = refl
 
   invalid-adoption-refused : ¬ Valid s t → receive s (adopted t) ≡ nothing
-  invalid-adoption-refused {s = s} {t = t} invalid with decideValid s t
-  ... | no _ = refl
-  ... | yes valid = ⊥-elim (invalid valid)
+  invalid-adoption-refused {s = s} {t = t} invalid rewrite L.invalid-rejected {s = s} {t = t} invalid = refl
 
   valid-rejection-refused : Valid s t → receive s (rejected t) ≡ nothing
-  valid-rejection-refused {s = s} {t = t} valid with decideValid s t
-  ... | yes _ = refl
-  ... | no invalid = ⊥-elim (invalid valid)
+  valid-rejection-refused {s = s} {t = t} valid rewrite L.valid-accepted {s = s} {t = t} valid = refl
 
   module MachineInterface (TBD : Channel) (SignRequest Signature LedgerWrite : Set) where
     module M = E.MachineInterface TBD SignRequest Signature LedgerWrite
@@ -92,10 +81,18 @@ module Execution
 
       step-accounting : ∀ {i o} → Step s i o s′ → ∀ k →
         + report s′ k ≡ + report s k + txValue k i o
-      step-accounting {s = s} (adopt {t = t} accepted) (a , x) = trans
-        (sym (restore-difference (balance s a x) (balance (apply s t) a x)))
-        (cong (λ delta → (+ balance s a x) + delta) (L.accepted-signed-effect accepted a x))
-      step-accounting {s = s} (reject _) k = sym (ℤ.+-identityʳ (+ report s k))
+      step-accounting {s = s} (chain {e = adopted t} receipt) (a , x)
+        with finalize s t in outcome | receipt
+      ... | Ledger.rejected _ | ()
+      ... | Ledger.accepted next | refl = trans
+        (sym (restore-difference (balance s a x) (balance next a x)))
+        (cong (λ delta → (+ balance s a x) + delta) (L.accepted-signed-effect outcome a x))
+      step-accounting {s = s} (chain {e = rejected t} receipt) k
+        with finalize s t in outcome | receipt
+      ... | Ledger.accepted _ | ()
+      ... | Ledger.rejected next | refl = trans
+        (cong (λ state → + report state k) (L.rejected-state outcome))
+        (sym (ℤ.+-identityʳ (+ report s k)))
       step-accounting {s = s} query k = sym (ℤ.+-identityʳ (+ report s k))
 
       query-preserves-state : ∀ {o} → Step s (queryInput k) o s′ → s′ ≡ s
@@ -107,23 +104,6 @@ module Execution
 
       answersOnly : ∀ k → AnswersOnly (acPort k)
       answersOnly k {s = s} query = report s k , refl
-
-      receive-step : ∀ {e} → receive s e ≡ just s′ →
-        Step s (chainInput e) nothing s′
-      receive-step {s = s} {s′ = s′} {e = adopted t} eq with decideValid s t
-      ... | yes valid with eq
-      ...   | refl = adopt (L.valid-accepted valid)
-      receive-step {s = s} {s′ = s′} {e = adopted t} eq | no _ with eq
-      ...   | ()
-      receive-step {s = s} {s′ = s′} {e = rejected t} eq with decideValid s t
-      ... | no invalid with eq
-      ...   | refl = reject (L.invalid-rejected invalid)
-      receive-step {s = s} {s′ = s′} {e = rejected t} eq | yes _ with eq
-      ...   | ()
-
-      step-receive : ∀ {e} → Step s (chainInput e) nothing s′ → receive s e ≡ just s′
-      step-receive (adopt accepted) = receive-adopted accepted
-      step-receive (reject refusal) = receive-rejected refusal
 
     canAnswer : ∀ k → CanAnswer (acPort k)
     canAnswer k s _ = report s k , s , query

@@ -97,11 +97,8 @@ module Semantics (P : Primitives) where
   action (grant _ withdrawUnshielded) xs = debit (get 0 xs) (number (get 1 xs))
   action _ xs = idle
 
-  -- The actual AccountSemantics.dispatch lookup: lookupEntrypoint on entrypoints.
-  -- AccountSecurity.resolve applies this same lookup to raw calls;
-  -- OutsiderPreservation.resolve first projects RuntimeCall.request.
   dispatchedAction : RawCall → Action
-  dispatchedAction call with lookupEntrypoint (name call) entrypoints
+  dispatchedAction call with resolve call
   ... | nothing = idle
   ... | just e = action e (arguments call)
 

@@ -15,8 +15,8 @@ open import Conformance.FullAccountExecution
 open import Conformance.FullAccountLayouts
 open import Conformance.FullAccountCrypto P using (Auth; counter; entryAt)
 open import Data.Empty using (⊥)
-open import Data.List.Base using (List; []; _∷_)
-open import Data.Maybe.Base using (Maybe; just; nothing)
+open import Data.List.Base using ([]; _∷_)
+open import Data.Maybe.Base using (just; nothing)
 open import Data.Nat.Base using (ℕ; _≤_; _<_)
 open import Data.Product.Base using (_×_)
 open import Relation.Binary.PropositionalEquality using (_≡_; _≢_)
@@ -58,19 +58,19 @@ issuedIdentity {t = t} event = Effects.issuanceOf (issuedIdentifier event)
 -- equality of endpoint sets. In particular addDevice accepts raw digest bytes.
 data EntryIntroduction (entry : Value) (s : State) (env : Environment) (call : RuntimeCall) : Set where
   bootstrapped : ∀ c →
-    resolve (RuntimeCall.request call) ≡ just (Runtime.activation c) →
+    Runtime.resolve (RuntimeCall.request call) ≡ just (Runtime.activation c) →
     Run (entryAt c address (Runtime.parseActivation c (callArguments call))
       (counterValue "device_epoch" s) 0) s entry s → EntryIntroduction entry s env call
   rolled : ∀ c op →
-    resolve (RuntimeCall.request call) ≡ just (Runtime.device c op) →
+    Runtime.resolve (RuntimeCall.request call) ≡ just (Runtime.device c op) →
     Run (entryAt c address (callAuth c op call) (counterValue "device_epoch" s)
       (nextAuthCounter c op call)) s entry s →
     EntryIntroduction entry s env call
   enrolled : ∀ c →
-    resolve (RuntimeCall.request call) ≡ just (Runtime.device c addDevice) →
+    Runtime.resolve (RuntimeCall.request call) ≡ just (Runtime.device c addDevice) →
     callIdentifier addDevice call ≡ entry →
     EntryIntroduction entry s env call
-  recoveredSuccessor : resolve (RuntimeCall.request call) ≡ just Runtime.finaliseRecovery →
+  recoveredSuccessor : Runtime.resolve (RuntimeCall.request call) ≡ just Runtime.finaliseRecovery →
     cell "pending_entry" s ≡ entry → EntryIntroduction entry s env call
 
 data IntroducedIn (entry : Value) : ∀ {s t} → Runs.Trace s t → Set where
@@ -107,7 +107,7 @@ data ReissuedIn (identifier : Value) : ∀ {s t} → Runs.Trace s t → Set wher
   issuedHere : ∀ {s t u env call x es c} {trace : Runs.Trace t u}
     {executed : Account.Transition P (executionContext address env) (RuntimeCall.request call)
       s (Account.committed x es) t} →
-    resolve (RuntimeCall.request call) ≡ just (Runtime.device c issueGrant) →
+    Runtime.resolve (RuntimeCall.request call) ≡ just (Runtime.device c issueGrant) →
     callIdentifier issueGrant call ≡ identifier →
     ReissuedIn identifier (Runs.event env call (Account.committed x es) executed ◅ trace)
   issuedLater : ∀ {s t u} {step : Runs.Step s t} {trace : Runs.Trace t u} →

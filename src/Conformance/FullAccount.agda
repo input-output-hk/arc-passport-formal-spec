@@ -1,8 +1,8 @@
 {-# OPTIONS --safe --without-K #-}
 
--- Raw ABI decoding is fail-closed. No pure export is mistaken for a runtime
--- circuit. Native cryptographic interpretation is the explicit Primitives
--- parameter; successful execution does not itself establish its soundness.
+-- AccountSemantics.dispatch uses checked to validate the raw ABI before execute
+-- runs a local circuit or the constructor. Primitives supplies native
+-- cryptography. A successful run does not establish cryptographic soundness.
 module Conformance.FullAccount where
 
 open import Conformance.FullAccountTypes
@@ -164,6 +164,15 @@ module AccountSemantics (P : Primitives) where
     grant : Curve → Operation → Entrypoint
     depositPublic depositPrivate submitRecovery finaliseRecovery : Entrypoint
 
+  data RuntimeEntrypoint : Entrypoint → Set where
+    activationEntry : ∀ c → RuntimeEntrypoint (activation c)
+    deviceEntry : ∀ c op → RuntimeEntrypoint (device c op)
+    grantEntry : ∀ c op → Withdrawal op → RuntimeEntrypoint (grant c op)
+    publicDepositEntry : RuntimeEntrypoint depositPublic
+    privateDepositEntry : RuntimeEntrypoint depositPrivate
+    submissionEntry : RuntimeEntrypoint submitRecovery
+    finalisationEntry : RuntimeEntrypoint finaliseRecovery
+
   operations : List Operation
   operations = withdrawUnshielded ∷ withdrawShielded ∷ withdrawToContract ∷ appendInbox ∷
     rotateEncKey ∷ addDevice ∷ removeDevice ∷ issueGrant ∷ revokeGrant ∷ revokeAllGrants ∷
@@ -178,6 +187,7 @@ module AccountSemantics (P : Primitives) where
     map (λ op → operationName op ++ˢ "_with_" ++ˢ curveName c , device c op) operations ++
     map (λ op → operationName op ++ˢ "_with_grant_" ++ˢ curveName c , grant c op) spendOperations
 
+  -- Runtime names exclude pure exports and the constructor.
   runtimeEntrypoints : List (String × Entrypoint)
   runtimeEntrypoints = runtimeForArm jubjub ++ runtimeForArm k256 ++ runtimeForArm p256 ++
     (("deposit_unshielded" , depositPublic) ∷ ("deposit_shielded" , depositPrivate) ∷
@@ -190,8 +200,10 @@ module AccountSemantics (P : Primitives) where
   lookupEntrypoint n [] = nothing
   lookupEntrypoint n ((k , e) ∷ es) = if stringEqual n k then just e else lookupEntrypoint n es
 
-  -- Prefix layouts are documented beside FullAccountBody.operationAtoms;
-  -- authSchema/grantSchema append the authentication suffixes defined below.
+  resolve : RawCall → Maybe Entrypoint
+  resolve call = lookupEntrypoint (name call) entrypoints
+
+  -- FullAccountLayouts names the multi-field operation prefixes.
   operationSchema : Operation → List Type
   operationSchema withdrawUnshielded = b32T ∷ u128T ∷ b32T ∷ []
   operationSchema withdrawShielded = b32T ∷ b32T ∷ u128T ∷ []
@@ -251,6 +263,12 @@ module AccountSemantics (P : Primitives) where
   parseAuth p256 xs =
     let a = get 0 xs in auth (at 0 a) (number (at 1 a)) none none 0 0 (at 2 a) (at 3 a) (at 4 a)
 
+  deviceArguments : Operation → List Value → List Value
+  deviceArguments op xs = take (length (operationSchema op)) xs
+
+  deviceAuth : Curve → Operation → List Value → Auth
+  deviceAuth c op xs = parseAuth c (drop (length (operationSchema op)) xs)
+
   parseActivation : Curve → List Value → Auth
   parseActivation jubjub xs = auth (get 0 xs) 0 none none 0 0 none none none
   parseActivation k256 xs = auth (get 0 xs) 0 none none 0 (number (get 2 xs)) none none none
@@ -271,8 +289,9 @@ module AccountSemantics (P : Primitives) where
       (get 0 xs) (number (get 1 xs)) (get 2 xs) (get 3 xs) (get 4 xs)
       (number (get 5 xs)) (number (get 6 xs)) change encryption
 
-  -- Spend arguments occupy the first three slots; shielded calls additionally
-  -- carry the change entry and encryption key before the authentication suffix.
+  grantArguments : List Value → List Value
+  grantArguments = take 3
+
   parseGrantAuth : Curve → Operation → List Value → GrantAuth
   parseGrantAuth c withdrawUnshielded xs = parseGrant c (drop 3 xs) none none
   parseGrantAuth c _ xs = parseGrant c (drop 5 xs) (get 3 xs) (get 4 xs)
@@ -292,10 +311,9 @@ module AccountSemantics (P : Primitives) where
 
   deviceCall : Curve → Operation → Context → List Value → M Value
   deviceCall c op ctx xs = do
-    let n = length (operationSchema op)
-    let args = take n xs
-    let a = parseAuth c (drop n xs)
-    coin ← (if shielded op then held ctx (get 1 args) else return none)
+    let args = deviceArguments op xs
+        a = deviceAuth c op xs
+    coin ← readWithdrawalCoin op ctx args
     atoms ← operationAtoms op args coin
     addr ← readSelf ctx
     nonce ← readCount "auth_nonce"
@@ -318,7 +336,7 @@ module AccountSemantics (P : Primitives) where
   execute (activation c) ctx xs = activate c ctx (parseActivation c xs) (get 1 xs)
   execute (device c op) ctx xs = deviceCall c op ctx xs
   execute (grant c op) ctx xs =
-    grantCall c op ctx (parseGrantAuth c op xs) (take 3 xs)
+    grantCall c op ctx (parseGrantAuth c op xs) (grantArguments xs)
   execute depositPublic ctx xs = do
     emit (receiveUnshielded (get 0 xs) (number (get 1 xs)))
     credit (get 0 xs) (number (get 1 xs))
@@ -346,11 +364,10 @@ module AccountSemantics (P : Primitives) where
     stateChecked e = if validState s then execute e ctx xs s else rejected (decoding "ledger state")
 
   dispatch : Context → RawCall → State → Execution Value
-  dispatch ctx call s with lookupEntrypoint (name call) entrypoints
+  dispatch ctx call s with resolve call
   ... | nothing = rejected (decoding "unknown runtime circuit")
   ... | just e = checked e ctx (arguments call) s
 
--- This is the executable adapter entry point, including the constructor.
 dispatch : Primitives → Context → RawCall → State → Execution Value
 dispatch P = AccountSemantics.dispatch P
 

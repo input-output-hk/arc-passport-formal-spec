@@ -1,10 +1,21 @@
 # Passport proof status report
 
-This is the prose inventory of checked claims and their limits. The full-account source target is Passport [`fc19e471536febb2133f20e817847251622dcdf5`](https://github.com/midnightntwrk/passport/tree/fc19e471536febb2133f20e817847251622dcdf5); the abstract finalized-ledger/custody model and earlier corrected recovery slice have distinct boundaries below. [`Passport.lagda.md`](../src/Passport.lagda.md) is the source entrypoint, [security properties](security-properties.md) records the proposed promises, and [conformance testing](conformance-testing-plan.md) owns comparison coverage and reproduction.
+The full-account proofs target Passport
+[`fc19e471536febb2133f20e817847251622dcdf5`](https://github.com/midnightntwrk/passport/tree/fc19e471536febb2133f20e817847251622dcdf5).
+The abstract finalized-ledger and custody model and the earlier corrected
+recovery slice have separate scopes. Start at [`Passport.lagda.md`](../src/Passport.lagda.md)
+for the Agda source. See [security properties](security-properties.md) for the
+proposed promises and [conformance testing](conformance-testing-plan.md) for
+comparison coverage and reproduction steps.
 
 ## Current state
 
-The proof inventory is covered by the integrated Agda entrypoint check. It includes abstract finalized-ledger and custody/architecture results, pinned full-account local source-execution results, and earlier recovery-admission results; none establishes the top-level promises for a deployed Passport implementation. Change-description durability and encryption binding are not established, and the pinned implementation admits concrete counterexamples.
+The integrated Agda entrypoint checks the abstract finalized-ledger and custody
+architecture results, the pinned full-account local execution results, and the
+earlier recovery-admission results. None establishes the top-level promises for
+a deployed Passport implementation. Change-description durability and encryption
+binding remain unproved, and the pinned implementation admits concrete
+counterexamples.
 
 ## Proof inventory
 
@@ -14,15 +25,50 @@ The [finalized-ledger statements](../src/Passport/FinalizedLedgerProperties.agda
 
 ### Custody and architecture preservation of value
 
-The [custody statements](../src/Passport/AccountCustodyProperties.agda) check claimed event outcomes against the finalized ledger and derive exact account/asset-qualified reporting, discharging `Sound`, `PromptlyAccurate`, `AnswersOnly`, and `CanAnswer`. The [architecture theorem](../src/Passport/AccountCustodyArchitectureProperties.agda) derives preservation of value with the four passport-key relay premises `ForwardsQuery`, `ForwardsAnswer`, `NoInvention`, and `Responsive` still explicit. It assumes a complete authoritative finalized view, not a stale or partial wallet cache. `EventuallyAccurate` provides a value-neutral continuation with an enabled exact answer, possibly with no steps: may-liveness, not progress on every fair execution. This does not establish P12 snapshot/completeness reporting or synchronization; see the [custody scope](account-custody.md).
+The [custody statements](../src/Passport/AccountCustodyProperties.agda) check
+claimed event outcomes against the finalized ledger and derive exact reports for
+the requested account and asset, discharging `Sound`, `PromptlyAccurate`,
+`AnswersOnly`, and `CanAnswer`. The
+[architecture theorem](../src/Passport/AccountCustodyArchitectureProperties.agda)
+derives preservation of value under the four passport-key relay premises
+`ForwardsQuery`, `ForwardsAnswer`, `NoInvention`, and `Responsive`. It assumes a
+complete, authoritative view of the finalized ledger, which a stale or partial
+wallet cache cannot supply. `EventuallyAccurate` gives a value-neutral
+continuation, possibly empty, after which an exact answer is enabled. This
+may-liveness result does not guarantee progress on every fair execution or
+establish P12 snapshot/completeness reporting or synchronization. See the
+[custody scope](account-custody.md).
 
 ### Local execution and history framework
 
-The [full-account wrapper properties](../src/Conformance/FullAccountProperties.agda) establish determinism and rejection atomicity structurally from the evaluator, plus conditional stale-record guard results. [Lifecycle induction rules](../src/Midnight/ContractDSL/LifecycleProperties.agda) are generic and conditional, not discharged Passport invariants by themselves. [`AccountLifecycle`](../src/Passport/AccountLifecycle.agda) supplies deployment-rooted finite local histories of known runtime calls, including refusals, with fixed account identity and supplied time/caller/coin witnesses. It imposes no monotone-time, witness-honesty, cryptographic, fairness or native-admission policy. Its `Transition` is not the earlier slice's delayed certified-transaction admission relation.
+The [full-account wrapper properties](../src/Conformance/FullAccountProperties.agda)
+derive determinism and rejection atomicity from the evaluator's structure and
+give conditional results for stale-record guards. The generic
+[lifecycle induction rules](../src/Midnight/ContractDSL/LifecycleProperties.agda)
+do not establish Passport invariants without discharging their premises.
+[`AccountLifecycle`](../src/Passport/AccountLifecycle.agda) models finite local
+histories of known runtime calls from deployment, including refusals. It fixes
+the account identity and takes time, caller, and coin witnesses as inputs. It
+imposes no policy for monotone time, honest witnesses, cryptography, fairness,
+or native admission. Its `Transition` differs from the earlier slice's delayed
+certified-transaction admission relation.
 
 ### Composed local transaction safety
 
-The [transaction-safety theorem](../src/Passport/TransactionSafetyProperties.agda) classifies actual committed local runtime withdrawals into device/grant authorization across all schemes and destinations, retaining the exact source dispatcher request. The grant branch enforces intended policy and the issuance cap including the current spend; policy openings, relevant object/caller opening agreement, historical spent-opening agreement and current-spend opening agreement are distinct explicit premises. It composes immediate device consumed-credential refusal under actual entry separation with historical same-issuance symbolic-grant replay exclusion under relevant request binding. Exact-request provenance additionally requires the same joint history's contract projection, required-token availability and identity-view trace agreement. “Committed” here means successful local execution, not ledger adoption: concrete cryptographic realization, authenticated value/effect correspondence, arbitrary-history device replay and full adoption-level P11 remain open.
+The [transaction-safety theorem](../src/Passport/TransactionSafetyProperties.agda)
+shows that each committed local runtime withdrawal uses device or grant
+authorization, across all schemes and destinations, and retains the exact source
+dispatcher request. The grant branch enforces the intended policy and the
+issuance cap, counting the current spend. It has separate premises for policy
+openings, relevant object/caller opening agreement, historical spent-opening
+agreement, and current-spend opening agreement. The theorem combines immediate
+refusal of consumed device credentials under actual entry separation with
+historical exclusion of symbolic grant replay within an issuance under relevant
+request binding. Exact-request provenance also requires the same joint history's
+contract projection, required-token availability, and identity-view trace
+agreement. "Committed" means successful local execution here. Concrete
+cryptographic realization, authenticated value/effect correspondence,
+arbitrary-history device replay, and full adoption-level P11 remain open.
 
 ### Canonical commitment serialization
 
@@ -174,4 +220,9 @@ The [native application diagnostics](ledger-adoption-boundary.md) reject a sourc
 
 ### Execution evidence is broader than a proof of refinement
 
-The [full-account comparison](conformance-testing-plan.md#exercised-evidence) covers all 53 entrypoints with 243 observations and no mismatches, including all 18 withdrawal branches and zero-spend, cumulative-cap and reissuance boundaries. These are finite exercised correspondence checks, not a universal compiler-refinement theorem, ZK proof or on-chain inclusion result.
+The [full-account comparison](conformance-testing-plan.md#exercised-evidence)
+covers all 53 entrypoints with 243 observations and no mismatches. It includes
+all 18 withdrawal branches and checks boundary cases: refusal of zero-spend
+replay, refusal of a spend beyond the cumulative cap, and a fresh spend after reissuing the
+same grant ID. These comparisons do not prove compiler refinement for every
+execution, provide a ZK proof, or establish on-chain inclusion.

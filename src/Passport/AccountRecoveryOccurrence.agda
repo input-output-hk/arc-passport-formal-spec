@@ -9,7 +9,7 @@ open import Conformance.FullAccountTypes using (Primitives; Value)
 module Passport.AccountRecoveryOccurrence (P : Primitives) (address : Value) where
 
 open import Data.Bool.Base using (true)
-open import Data.List.Base using (List; []; _∷_)
+open import Data.List.Base using ([]; _∷_)
 open import Data.Maybe.Base using (just)
 open import Data.Nat.Base using (_≤_)
 open import Data.Product using (Σ)
@@ -42,7 +42,7 @@ data Retains {s t : State} : Runs.Step s t → Set where
   refused : ∀ {env call error executed} → t ≡ s →
     Retains (Runs.event env call (Account.reverted error) executed)
   ordinary : ∀ {env call answer effects executed} e →
-    Semantics.lookupEntrypoint (name (RuntimeCall.request call)) Semantics.entrypoints ≡ just e →
+    Semantics.resolve (RuntimeCall.request call) ≡ just e →
     Ordinary e → Recovery.SamePending s t →
     Retains (Runs.event env call (Account.committed answer effects) executed)
 
@@ -58,7 +58,7 @@ data Occurrence : ∀ {s t} → Runs.Trace s t → Value → Value → Value →
   submitted : ∀ {s m t entry key deadline} env call answer effects
     (executed : Account.Transition P (executionContext address env) (RuntimeCall.request call) s
       (Account.committed answer effects) m) {rest : Runs.Trace m t} →
-    Semantics.lookupEntrypoint (name (RuntimeCall.request call)) Semantics.entrypoints
+    Semantics.resolve (RuntimeCall.request call)
       ≡ just submitRecovery →
     Recovery.Stores m "pending_recovery" (bool true) →
     Recovery.Stores m "pending_entry" entry →

@@ -150,9 +150,7 @@ envelopeDigest env h = do
   return (if env ≡ᵇ 1 then connector else plain)
 
 -- WebAuthn byte encoding and verification (account-p256.compact).
--- The arithmetic helpers are total on naturals: division by zero yields zero
--- and remainder by zero returns the dividend. Base64url only calls them with
--- positive constants 4, 16 and 64; these zero cases do not model Compact casts.
+-- Base64url uses only positive divisors. The zero cases make the helpers total.
 quotient remainder : ℕ → ℕ → ℕ
 quotient n zero = 0
 quotient n (suc d) = n / suc d
@@ -207,8 +205,6 @@ webAuthn a h message = do
   ... | [] = 0
   ... | b ∷ _ = b
 
--- Return to the shared authentication flow: curve-specific verification,
--- followed by device rolling in the source-specified order below.
 verify : Curve → Auth → Value → String → M ⊤
 verify jubjub a h message = schnorr (key a) (sigR a) (sigS a) h message
 verify k256 a h message = do

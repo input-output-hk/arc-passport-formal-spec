@@ -2,16 +2,16 @@
 
 open import Conformance.FullAccountTypes
 
--- issue-result and revoke-result extract the installed record and map update;
--- spend-mutation extracts the withdrawal's whole-map settlement update.
--- execute-effect classifies every public runtime arm as preserving, issuing,
--- revoking, clearing or spending grants (see GrantEffects.GrantEffect).
--- GrantSecurityProperties.grant-final-state instead exposes the settled record's
--- lookup and fields; SpendMutation also fixes the surrounding map.
--- RuntimeEntrypoint excludes constructor and internal-only grant arms.
+-- The result records in GrantEffects describe the full grants-map update for
+-- a successful evaluator run. They establish neither raw-call validation nor
+-- history invariants. execute-effect covers the public runtime entrypoints;
+-- construction and internal grant bodies are outside its scope. Recovery
+-- finalisation leaves the map in place and advances the epoch, making grants
+-- from the old epoch no longer live.
 module Passport.GrantEffectsProperties (P : Primitives) where
 
 import Conformance.FullAccount as Model
+open Model.AccountSemantics P using (RuntimeEntrypoint)
 open import Conformance.FullAccountBody P
 open import Conformance.FullAccountExecution
 open import Conformance.FullAccountGrant P

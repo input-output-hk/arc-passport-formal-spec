@@ -2,9 +2,10 @@
 
 open import Conformance.FullAccountTypes
 
--- Given pending-record provenance, finalisation enacts a record matching a
--- successful submission computation. The match alone does not place that submission in this history.
--- For the actual occurrence and intervening calls, see Passport.AccountRecoveryOccurrenceProperties.
+-- Given pending-record provenance, finalisation enacts a record that matches
+-- the result of a successful submission computation. This match does not show
+-- that the submission occurred in this history.
+-- Passport.AccountRecoveryOccurrenceProperties covers occurrence and intervening calls.
 module Conformance.FullAccountRecoverySecurityProperties (P : Primitives) where
 
 import Conformance.FullAccount as Model
@@ -22,9 +23,10 @@ open Model.AccountSemantics P using (execute)
 ------------------------------------------------------------------------
 -- Submission (I-5′.1)
 
--- The configured recovery key and the successor key both verified on one
--- digest of the exact request, at the stored epoch and nonce and before the
--- signed time bound; the pending record was then installed.
+-- Both signature checks succeeded on the same request digest: one under the
+-- configured recovery key and one under the successor device key. The submission
+-- checked the epoch and nonce and ran no later than the signed upper bound.
+-- The pending deadline is that bound plus the veto window.
 submit-evidence : ∀ ctx xs {s v t es} → submit ctx xs s ≡ accepted v t es → Submission.Evidence ctx xs s t
 submit-evidence = Proof.submit-evidence
 
@@ -35,8 +37,8 @@ submit-refused-while-pending = Proof.submit-refused-while-pending
 ------------------------------------------------------------------------
 -- Finalisation (I-5′.2), verifying no signature
 
--- The record pending at s, after its veto window, became the device set and
--- recovery key, and the pending record was cleared.
+-- At or after the pending deadline, successful finalisation replaces the device
+-- set with the recorded successor alone, installs the next key and clears the pending record.
 finalise-evidence : ∀ ctx {s v t es} → finalise ctx s ≡ accepted v t es → Finalisation.Evidence ctx s t
 finalise-evidence = Proof.finalise-evidence
 

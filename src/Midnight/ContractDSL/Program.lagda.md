@@ -1,9 +1,10 @@
+# Writing and running programs
+
+```agda
 {-# OPTIONS --safe --without-K #-}
 
 open import Midnight.ContractDSL.Ledger
 
--- eval returns an error or a finished result, working state and ordered journal.
--- replay checks that journal against the current state and time now.
 module Midnight.ContractDSL.Program (L : Semantics) (Assertion : Set) where
 
 open import Data.Bool
@@ -32,7 +33,16 @@ data Condition : Set where
 holds : Condition → ℕ → Bool
 holds (timeAtLeast t) now = t ≤ᵇ now
 holds (timeAtMost t)  now = now ≤ᵇ t
+```
 
+<a name="program-effects"></a>
+
+## Effects and their results
+
+Use `>>=` when the next program needs the previous result, and `>>`
+when it doesn't.
+
+```agda
 data ResultCode : Set where
   ledgerResult : Kind → ResultCode
   unitResult   : ResultCode
@@ -66,10 +76,17 @@ perform e = step e pure
 
 assert : Bool → Assertion → Program ⊤
 assert b err = perform (require b err)
+```
 
---------------------------------------------------------------------------------
--- Evaluating programs
+<a name="evaluating-programs"></a>
 
+## Evaluating a program
+
+`eval` runs on a working state, so later reads see earlier writes.
+Only successful runs keep a journal. Assertions are checked during
+evaluation; time conditions are recorded for replay.
+
+```agda
 data Event : Set where
   operated  : Op k → Res k → Event
   published : ℕ → Event
@@ -100,7 +117,41 @@ eval (step (require false err) k) s = inj₁ (assertionError err)
 eval (step (require true err) k) s = eval (k tt) s
 eval (step (publish v) k) s = prefix (published v) (eval (k tt) s)
 eval (step (atChain c) k) s = prefix (required c) (eval (k tt) s)
+```
 
+<a name="replaying-journals"></a>
+
+## Replaying a journal
+
+`replay` uses only the journal. It checks recorded operations against
+the current state and time conditions against the submission slot.
+Publications do not change the state.
+
+```agda
+replay : ℕ → Journal → State → Maybe State
+replay slot [] s = just s
+replay slot (operated o x ∷ j) s with apply o x s
+... | nothing = nothing
+... | just t  = replay slot j t
+replay slot (published v ∷ j) s = replay slot j s
+replay slot (required  c ∷ j) s with holds c slot
+... | false = nothing
+... | true  = replay slot j s
+
+Eligible : ℕ → Journal → Set
+Eligible now [] = ⊤
+Eligible now (operated o x ∷ j) = Eligible now j
+Eligible now (published  v ∷ j) = Eligible now j
+Eligible now (required   c ∷ j) = holds c now ≡ true × Eligible now j
+```
+
+Next: [Building and admitting a transaction](Midnight.ContractDSL.Contract.html).
+
+## Sequencing lemma
+
+When both parts of a bind succeed, `eval-bind` joins their journals in execution order.
+
+```agda
 prefixJournal : Journal → Outcome A → Outcome A
 prefixJournal js (inj₁ err) = inj₁ err
 prefixJournal js (inj₂ (finished a s es)) = inj₂ (finished a s (js ++ es))
@@ -131,22 +182,4 @@ eval-bind (step (publish v) k) f s = trans (cong (prefix (published v)) (eval-bi
   (sym (prefix-bind (published v) (eval (k tt) s) (λ a → eval (f a))))
 eval-bind (step (atChain c) k) f s = trans (cong (prefix (required c)) (eval-bind (k tt) f s))
   (sym (prefix-bind (required c) (eval (k tt) s) (λ a → eval (f a))))
-
---------------------------------------------------------------------------------
--- Journals
-
-replay : ℕ → Journal → State → Maybe State
-replay slot [] s = just s
-replay slot (operated o x ∷ j) s with apply o x s
-... | nothing = nothing
-... | just t  = replay slot j t
-replay slot (published v ∷ j) s = replay slot j s
-replay slot (required  c ∷ j) s with holds c slot
-... | false = nothing
-... | true  = replay slot j s
-
-Eligible : ℕ → Journal → Set
-Eligible now [] = ⊤
-Eligible now (operated o x ∷ j) = Eligible now j
-Eligible now (published  v ∷ j) = Eligible now j
-Eligible now (required   c ∷ j) = holds c now ≡ true × Eligible now j
+```

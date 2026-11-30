@@ -17,7 +17,6 @@ import Conformance.FullAccount as Account
 open import Conformance.FullAccountGrant P
 open import Conformance.FullAccountGrantScope P
 open import Conformance.FullAccountGrantSecurity P
-open import Data.List.Base using (take)
 open import Data.Product.Base
 open import Relation.Binary.PropositionalEquality
 import Conformance.FullAccountGrantScopeProof P as Proof
@@ -29,9 +28,9 @@ module Runtime = Account.AccountSemantics P
 runtime-grant-scope : ∀ c op ctx xs → Withdrawal op → ∀ {s v t es p} →
   Runtime.checked (Runtime.grant c op) ctx xs s ≡ accepted v t es →
   IntendedGrant c ctx (Runtime.parseGrantAuth c op xs) s p →
-  RelevantOpeningsAgree op ctx (Runtime.parseGrantAuth c op xs) (take 3 xs) p →
-  GrantCallEvidence c op ctx (Runtime.parseGrantAuth c op xs) (take 3 xs) s ×
-  SemanticScope op ctx (Runtime.parseGrantAuth c op xs) (take 3 xs) p
+  RelevantOpeningsAgree op ctx (Runtime.parseGrantAuth c op xs) (Runtime.grantArguments xs) p →
+  GrantCallEvidence c op ctx (Runtime.parseGrantAuth c op xs) (Runtime.grantArguments xs) s ×
+  SemanticScope op ctx (Runtime.parseGrantAuth c op xs) (Runtime.grantArguments xs) p
 runtime-grant-scope = Proof.runtime-grant-scope
 
 -- Useful conjunction: all operational guard/settlement evidence remains

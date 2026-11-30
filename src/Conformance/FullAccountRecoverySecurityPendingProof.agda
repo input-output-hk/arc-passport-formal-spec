@@ -17,14 +17,13 @@ open import Conformance.FullAccountRecoverySecurity P
 open import Conformance.FullAccountRecoverySecurityHelpers P
 open import Conformance.FullAccountRecoverySecurityStages P
 open import Data.Bool.Base using (false; if_then_else_; T)
-open import Data.List.Base using (take; drop)
 open import Data.List.Relation.Unary.Any using (here)
 open import Data.Product.Base using (_,_; proj₁; proj₂)
 open import Data.Unit.Base using (tt)
 open import Relation.Binary.PropositionalEquality using (_≡_; refl; subst)
 
 open Model.AccountSemantics P using (construct; activation; device; grant;
-  depositPublic; depositPrivate; submitRecovery; finaliseRecovery; execute; deviceCall; parseActivation; parseGrant)
+  depositPublic; depositPrivate; submitRecovery; finaliseRecovery; execute; deviceCall; parseActivation; parseGrantAuth; grantArguments)
 open OperationRun using (cancel-body)
 open GrantPrefix using (grant-change; GrantReady; grant-prefix; grant-program-equal)
 
@@ -168,29 +167,7 @@ abstract
   pending-effect (device c revokeAllGrants) ctx xs ok = device-same c revokeAllGrants ctx xs _ (run _ ok)
   pending-effect (device c publishRecovery) ctx xs ok = device-same c publishRecovery ctx xs _ (run _ ok)
   pending-effect (device c cancelRecovery) ctx xs ok = device-cleared c ctx xs (run _ ok)
-  pending-effect (grant c withdrawUnshielded) ctx xs ok =
-    grant-call c withdrawUnshielded ctx (parseGrant c (drop 3 xs) none none) (take 3 xs) (run _ ok)
-  pending-effect (grant c withdrawShielded) ctx xs ok =
-    grant-call c withdrawShielded ctx (parseGrant c (drop 5 xs) (get 3 xs) (get 4 xs)) (take 3 xs) (run _ ok)
-  pending-effect (grant c withdrawToContract) ctx xs ok =
-    grant-call c withdrawToContract ctx (parseGrant c (drop 5 xs) (get 3 xs) (get 4 xs)) (take 3 xs) (run _ ok)
-  pending-effect (grant c appendInbox) ctx xs ok =
-    grant-call c appendInbox ctx (parseGrant c (drop 5 xs) (get 3 xs) (get 4 xs)) (take 3 xs) (run _ ok)
-  pending-effect (grant c rotateEncKey) ctx xs ok =
-    grant-call c rotateEncKey ctx (parseGrant c (drop 5 xs) (get 3 xs) (get 4 xs)) (take 3 xs) (run _ ok)
-  pending-effect (grant c addDevice) ctx xs ok =
-    grant-call c addDevice ctx (parseGrant c (drop 5 xs) (get 3 xs) (get 4 xs)) (take 3 xs) (run _ ok)
-  pending-effect (grant c removeDevice) ctx xs ok =
-    grant-call c removeDevice ctx (parseGrant c (drop 5 xs) (get 3 xs) (get 4 xs)) (take 3 xs) (run _ ok)
-  pending-effect (grant c issueGrant) ctx xs ok =
-    grant-call c issueGrant ctx (parseGrant c (drop 5 xs) (get 3 xs) (get 4 xs)) (take 3 xs) (run _ ok)
-  pending-effect (grant c revokeGrant) ctx xs ok =
-    grant-call c revokeGrant ctx (parseGrant c (drop 5 xs) (get 3 xs) (get 4 xs)) (take 3 xs) (run _ ok)
-  pending-effect (grant c revokeAllGrants) ctx xs ok =
-    grant-call c revokeAllGrants ctx (parseGrant c (drop 5 xs) (get 3 xs) (get 4 xs)) (take 3 xs) (run _ ok)
-  pending-effect (grant c publishRecovery) ctx xs ok =
-    grant-call c publishRecovery ctx (parseGrant c (drop 5 xs) (get 3 xs) (get 4 xs)) (take 3 xs) (run _ ok)
-  pending-effect (grant c cancelRecovery) ctx xs ok =
-    grant-call c cancelRecovery ctx (parseGrant c (drop 5 xs) (get 3 xs) (get 4 xs)) (take 3 xs) (run _ ok)
+  pending-effect (grant c op) ctx xs ok =
+    grant-call c op ctx (parseGrantAuth c op xs) (grantArguments xs) (run _ ok)
   pending-effect depositPublic ctx xs ok = deposit-public ctx xs (run _ ok)
   pending-effect depositPrivate ctx xs ok = deposit-private ctx xs (run _ ok)

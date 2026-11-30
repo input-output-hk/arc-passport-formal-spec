@@ -2,18 +2,17 @@
 
 open import Conformance.FullAccountTypes using (Primitives; Value)
 
--- Committed local runtime calls, with their actual dispatcher witnesses.
--- Deployment-rooted histories are defined in AccountLifecycle; an occurrence
--- alone assumes neither such a history nor a signing/ownership interpretation.
+-- A committed runtime occurrence records a local transition witnessed by the
+-- dispatcher. AccountLifecycle defines deployment-rooted histories separately.
+-- An occurrence assumes neither such a history nor a signing or ownership interpretation.
 module Passport.AccountOccurrence (P : Primitives) (address : Value) where
 
 import Conformance.FullAccount as Model
 open import Conformance.FullAccountBody P using (Operation)
 open import Conformance.FullAccountCrypto P using (Auth; counter)
-open import Conformance.FullAccountDeviceSecurity P using (deviceArguments; deviceAuth)
 open import Conformance.FullAccountTypes
 open import Data.List.Base using (List)
-open import Data.Maybe.Base using (Maybe; just)
+open import Data.Maybe.Base using (just)
 open import Data.Nat.Base using (ℕ; suc)
 open import Data.String.Base using (String)
 import Passport.Account as Account
@@ -22,9 +21,7 @@ open import Relation.Binary.PropositionalEquality using (_≡_)
 
 module Runtime = Model.AccountSemantics P
 
--- Resolution uses the actual dispatcher's source entrypoint table.
-resolve : RawCall → Maybe Runtime.Entrypoint
-resolve request = Runtime.lookupEntrypoint (name request) Runtime.entrypoints
+open Runtime using (deviceArguments; deviceAuth)
 
 callArguments : RuntimeCall → List Value
 callArguments call = arguments (RuntimeCall.request call)
@@ -40,6 +37,15 @@ callIdentifier op call = get 0 (deviceArguments op (callArguments call))
 
 counterValue : String → State → ℕ
 counterValue label s = number (cell label s)
+
+-- Dispatched pairs the selected runtime arm with its accepted execution after
+-- validation. Resolution alone establishes neither validation nor acceptance.
+record Dispatched (e : Runtime.Entrypoint) (env : Environment) (call : RuntimeCall)
+    (before : State) (answer : Value) (after : State) (effects : List Effect) : Set where
+  constructor dispatched
+  field resolved : Runtime.resolve (RuntimeCall.request call) ≡ just e
+        executed : Runtime.execute e (executionContext address env) (arguments (RuntimeCall.request call))
+          before ≡ accepted answer after effects
 
 record CommittedOccurrence (s t : State) : Set where
   constructor occurrence
@@ -60,4 +66,4 @@ occurrenceAuth : ∀ {s t} → Curve → Operation → CommittedOccurrence s t �
 occurrenceAuth c op event = callAuth c op (CommittedOccurrence.call event)
 
 Resolved : ∀ {s t} → CommittedOccurrence s t → Runtime.Entrypoint → Set
-Resolved event entrypoint = resolve (RuntimeCall.request (CommittedOccurrence.call event)) ≡ just entrypoint
+Resolved event entrypoint = Runtime.resolve (RuntimeCall.request (CommittedOccurrence.call event)) ≡ just entrypoint

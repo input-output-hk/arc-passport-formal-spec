@@ -39,7 +39,7 @@ open import Relation.Nullary.Decidable using (dec-true)
 import Relation.Nullary.Decidable.Core as Decidable
 open import Relation.Nullary.Reflects using (Reflects; invert)
 
-open AccountSemantics P using (deviceCall; callerEntryAfter)
+open AccountSemantics P using (deviceCall; deviceArguments; deviceAuth; callerEntryAfter)
 
 private
   module Binding = SignatureBindingProof P

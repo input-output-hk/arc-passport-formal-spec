@@ -7,8 +7,10 @@ module Passport.GrantSpendingProof (P : Primitives) where
 
 import Conformance.FullAccount as Model
 open Model.AccountSemantics P using (Entrypoint; construct; activation; device; grant;
-  depositPublic; depositPrivate; submitRecovery; finaliseRecovery; parseGrantAuth)
-open import Conformance.FullAccountDeviceSecurity P using (DeviceCall; Authorisation; bodyWrites; deviceArguments; deviceCoin)
+  depositPublic; depositPrivate; submitRecovery; finaliseRecovery; parseGrantAuth; grantArguments; deviceArguments;
+  RuntimeEntrypoint; activationEntry; deviceEntry; grantEntry; publicDepositEntry; privateDepositEntry;
+  submissionEntry; finalisationEntry)
+open import Conformance.FullAccountDeviceSecurity P using (DeviceCall; Authorisation; bodyWrites; deviceCoin)
 open import Conformance.FullAccountBody P
 open import Conformance.FullAccountCrypto P
 open import Conformance.FullAccountExecution using (Run; run; then)
@@ -18,13 +20,13 @@ open import Conformance.FullAccountLayouts
 import Conformance.FullAccountDeviceSecurityProof P as Device
 import Conformance.FullAccountGrantSecurityProof P as Grant
 import Conformance.FullAccountSignatureBindingProof P as Binding
-open import Data.Bool.Base using (Bool; true; false; not; _∧_; _∨_; if_then_else_)
+open import Data.Bool.Base using (true; false; _∧_; _∨_; if_then_else_)
 open import Data.Empty using (⊥)
-open import Data.List.Base using (List; []; _∷_; _++_; length)
+open import Data.List.Base using (List; []; _∷_; _++_)
 import Data.List.Relation.Unary.All as All
 open import Data.List.Relation.Unary.All.Properties using (++⁺)
 open import Data.List.Membership.Propositional using (_∈_)
-open import Data.Maybe.Base using (just; nothing)
+open import Data.Maybe.Base using (just)
 open import Data.Maybe.Properties using (just-injective)
 open import Data.Nat.Base hiding (equal)
 open import Data.Nat.Properties using (+-comm)
@@ -34,11 +36,10 @@ open import Passport.GrantEffects P
 open import Passport.GrantEffectsProof P using (issue-result)
 import Passport.GrantEffectsProof P as Effects
 open import Passport.GrantSpending P
-import Midnight.ContractDSL.SymbolicSigning as Signing
 import Passport.Account as Account
 open import Passport.AccountLifecycle P using (Environment; RuntimeCall; executionContext)
-import Passport.AccountSecurity as AccountSecurity
-import Passport.AccountSecurityProof as AccountSecurityProof
+import Passport.AccountDispatchProof P as Dispatch
+import Passport.AccountOccurrence as Occurrence
 open import Relation.Binary.Construct.Closure.ReflexiveTransitive using (ε; _◅_)
 open import Relation.Binary.PropositionalEquality
 
@@ -286,7 +287,7 @@ private
   kept-effect-accounted (grantSpent _ _ _ _ _ _ _) ()
 
   grant-observed : ∀ c op ctx xs {s t id} → Run (grantId c ctx (parseGrantAuth c op xs)) s id s →
-    observeAccepted (grant c op) ctx xs s t ≡ spendAmount id (amountOf op (Data.List.Base.take 3 xs))
+    observeAccepted (grant c op) ctx xs s t ≡ spendAmount id (amountOf op (grantArguments xs))
   grant-observed c op ctx xs (run _ executed) rewrite executed = refl
 
 execute-accounted : ∀ {e} (runtime : RuntimeEntrypoint e) ctx xs {b s v t} →
@@ -304,8 +305,8 @@ execute-accounted (grantEntry c op withdrawal) ctx xs {b} {s} {t = t} r agreemen
   subst (λ action → Accounted (evolve action b) t)
     (sym (grant-observed c op ctx xs {s = s} {t = t}
       (GrantCallEvidence.identified (SpendMutation.evidence mutation))))
-    (spend-accounted c op ctx (parseGrantAuth c op xs) (Data.List.Base.take 3 xs) mutation agreement A)
-  where mutation = Effects.spend-mutation c op ctx (parseGrantAuth c op xs) (Data.List.Base.take 3 xs)
+    (spend-accounted c op ctx (parseGrantAuth c op xs) (grantArguments xs) mutation agreement A)
+  where mutation = Effects.spend-mutation c op ctx (parseGrantAuth c op xs) (grantArguments xs)
           withdrawal r
 execute-accounted publicDepositEntry ctx xs r _ A =
   kept-effect-accounted (Effects.execute-effect publicDepositEntry ctx xs r) tt A
@@ -318,46 +319,19 @@ execute-accounted finalisationEntry ctx xs r _ A =
 
 module Rooted (address : Value) where
   open Histories address
-  module Security = AccountSecurity P address (λ _ → Signing.attacker)
-  module SecurityProof = AccountSecurityProof P address (λ _ → Signing.attacker)
-  open Security using (Dispatched; AcceptedCall)
+  open Occurrence P address using (dispatched)
 
   private
-    record Resolved (env : Environment) (call : RuntimeCall) (s : State) (v : Value)
-        (t : State) (es : List Effect) : Set where
-      constructor resolved
-      field entrypoint : Entrypoint
-            runtime : RuntimeEntrypoint entrypoint
-            named : Model.AccountSemantics.lookupEntrypoint P (name (RuntimeCall.request call))
-              (Model.AccountSemantics.entrypoints P) ≡ just entrypoint
-            ran : Run (Model.AccountSemantics.execute P entrypoint (executionContext address env)
-              (arguments (RuntimeCall.request call))) s v t
-
-    dispatched : ∀ {env call s v t es e} → RuntimeEntrypoint e →
-      Dispatched e env call s v t es → Resolved env call s v t es
-    dispatched runtime d = resolved _ runtime (Security.Dispatched.resolved d)
-      (run _ (Security.Dispatched.executed d))
-
-    from-accepted : ∀ {env call s v t es requests} →
-      AcceptedCall env call s v t es requests → Resolved env call s v t es
-    from-accepted (Security.activated c d _) = dispatched (activationEntry c) d
-    from-accepted (Security.deviceAuthorised c op d _ _ _) = dispatched (deviceEntry c op) d
-    from-accepted (Security.grantAuthorised c op d withdrawal _ _ _) = dispatched (grantEntry c op withdrawal) d
-    from-accepted (Security.depositedUnshielded d) = dispatched publicDepositEntry d
-    from-accepted (Security.depositedShielded d) = dispatched privateDepositEntry d
-    from-accepted (Security.recoverySubmitted d _ _ _ _) = dispatched submissionEntry d
-    from-accepted (Security.recoveryFinalised d _) = dispatched finalisationEntry d
-
     accepted-attempt : ∀ env call {s v t es b} →
       Model.dispatch P (executionContext address env) (RuntimeCall.request call) s ≡ accepted v t es →
       AcceptedAgreement (executionContext address env) (RuntimeCall.request call) s b →
       Accounted b s → Accounted
         (observeSuccessful (executionContext address env) (RuntimeCall.request call) s t b) t
-    accepted-attempt env call {s} {v} {t} {es} executed agreement A with SecurityProof.accepted-call env call
+    accepted-attempt env call {s} executed agreement A with Dispatch.dispatches address env call
       (Account.transition (cong (Account.transaction s) executed))
-    ... | _ , acceptedCall , _ with from-accepted acceptedCall
-    ... | resolved e runtime named ran rewrite named =
-      execute-accounted runtime (executionContext address env) (arguments (RuntimeCall.request call)) ran agreement A
+    ... | e , dispatched named ran with Dispatch.runtime-entrypoint call named
+    ...   | runtime rewrite named = execute-accounted runtime (executionContext address env)
+      (arguments (RuntimeCall.request call)) (run _ ran) agreement A
 
   attempt-accounted : ∀ env call {s observation t b} →
     Account.Transition P (executionContext address env) (RuntimeCall.request call) s observation t →
@@ -386,11 +360,6 @@ module Rooted (address : Value) where
     constructorArguments d = Account.initialDeviceBoot d ∷ Account.encryptionKey d ∷ Account.initialRecoveryKey d ∷
       Account.initialRecoveryWrap d ∷ nat (Account.vetoWindowSeconds d) ∷ []
 
-    then-branch : ∀ b {err x v t es} →
-      (if b then x else rejected err) ≡ accepted {Value} v t es → x ≡ accepted v t es
-    then-branch true ok = ok
-    then-branch false ()
-
     same-after : ∀ {A : Set} {x y : A} {s t es fs} → accepted x s es ≡ accepted y t fs → s ≡ t
     same-after refl = refl
 
@@ -399,8 +368,7 @@ module Rooted (address : Value) where
       { correspondence = subst (Corresponds []) (sym (cong fields grantsEmpty)) empty
       ; bounded = All.[] , All.[] }
       where
-      executed = then-branch (Model.validContext ctx)
-        (then-branch (Model.validArguments (Model.AccountSemantics.schema P construct) (constructorArguments d)) deployed)
+      executed = Dispatch.checked-execute construct ctx (constructorArguments d) (state []) deployed
       grantsEmpty : cell "grants" s ≡ tuple []
       grantsEmpty = cong (cell "grants") (sym (same-after executed))
 

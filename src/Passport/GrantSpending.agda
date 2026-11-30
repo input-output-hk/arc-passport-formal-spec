@@ -14,15 +14,14 @@ module Passport.GrantSpending (P : Primitives) where
 
 
 import Conformance.FullAccount as Model
-open import Conformance.FullAccountDeviceSecurity P using (deviceArguments)
 open import Conformance.FullAccountBody P
 open import Conformance.FullAccountCrypto P
 open import Conformance.FullAccountExecution
 open import Conformance.FullAccountGrant P
 open import Conformance.FullAccountGrantSecurity P
 open import Conformance.FullAccountLayouts
-open import Data.Bool.Base using (true; false; if_then_else_)
-open import Data.List.Base using (List; []; _∷_; _++_; take; length)
+open import Data.Bool.Base using (if_then_else_)
+open import Data.List.Base using (List; []; _∷_; _++_; length)
 open import Data.List.Relation.Unary.All using (All)
 open import Data.Maybe.Base using (Maybe; just; nothing; fromMaybe)
 open import Data.Nat.Base hiding (equal)
@@ -94,7 +93,7 @@ evolve closeAll (book current completed) = book [] (current ++ completed)
 evolve noCharge b = b
 
 open Model.AccountSemantics P using (Entrypoint; construct; activation; device; grant;
-  depositPublic; depositPrivate; submitRecovery; finaliseRecovery; parseGrantAuth)
+  depositPublic; depositPrivate; submitRecovery; finaliseRecovery; parseGrantAuth; grantArguments; deviceArguments; resolve)
 
 observeBody : Operation → List Value → State → AccountingAction
 observeBody issueGrant xs after = issueEpisode
@@ -110,7 +109,7 @@ observeAccepted : Entrypoint → Context → List Value → State → State → 
 observeAccepted (device c op) ctx xs before after = observeBody op (deviceArguments op xs) after
 observeAccepted (grant c op) ctx xs before after with grantId c ctx (parseGrantAuth c op xs) before
 ... | rejected _ = noCharge
-... | accepted id _ _ = spendAmount id (amountOf op (take 3 xs))
+... | accepted id _ _ = spendAmount id (amountOf op (grantArguments xs))
 observeAccepted _ _ _ _ _ = noCharge
 
 WithinCap : Episode → Set
@@ -149,12 +148,9 @@ CallAgreement (grant c op) ctx xs s b = ∀ ep →
     (Episode.saltValue ep) (total ep)
 CallAgreement _ _ _ _ _ = Data.Unit.Base.⊤
 
--- These lookups use the same actual entrypoints/name table as Model.dispatch,
--- AccountSecurity.resolve, OutsiderPreservation.resolve and
--- UnshieldedAccounting.dispatchedAction; there is no additional dispatch policy.
 observeSuccessful : Context → RawCall → State → State → Book → Book
 observeSuccessful ctx call s t b
-  with Model.AccountSemantics.lookupEntrypoint P (name call) (Model.AccountSemantics.entrypoints P)
+  with resolve call
 ... | nothing = b
 ... | just e = evolve (observeAccepted e ctx (arguments call) s t) b
 
@@ -165,7 +161,7 @@ observeAttempt ctx call s b with Model.dispatch P ctx call s
 
 AcceptedAgreement : Context → RawCall → State → Book → Set
 AcceptedAgreement ctx call s b
-  with Model.AccountSemantics.lookupEntrypoint P (name call) (Model.AccountSemantics.entrypoints P)
+  with resolve call
 ... | nothing = ⊤
 ... | just e = CallAgreement e ctx (arguments call) s b
 

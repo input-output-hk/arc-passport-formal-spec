@@ -54,7 +54,7 @@ private
 
 finalisation-enacts-occurrence : ∀ env (call : RuntimeCall) {before answer effects after} →
   (h : Runs.History before) →
-  Semantics.lookupEntrypoint (name (RuntimeCall.request call)) Semantics.entrypoints
+  Semantics.resolve (RuntimeCall.request call)
     ≡ just Semantics.finaliseRecovery →
   Account.Transition P (executionContext address env) (RuntimeCall.request call) before
     (Account.committed answer effects) after →

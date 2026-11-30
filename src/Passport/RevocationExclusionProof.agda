@@ -17,7 +17,7 @@ import Passport.GrantEffects as GrantEffects
 import Passport.GrantEffectsProof as GrantEffectsProof
 open import Data.Bool.Base using (Bool; true; false; if_then_else_)
 open import Data.Empty using (⊥; ⊥-elim)
-open import Data.List.Base using (List; []; _∷_; take)
+open import Data.List.Base using (List; []; _∷_)
 open import Data.List.Membership.Propositional using (_∈_; _∉_)
 open import Data.List.Relation.Unary.All using (All; []; _∷_)
 open import Data.Sum.Base using (_⊎_; inj₁; inj₂)
@@ -25,7 +25,7 @@ import Data.List.Relation.Unary.Any as Any
 open import Data.List.Base using (_++_)
 open import Data.Bool.Base using (not; _∨_)
 open import Data.Maybe.Base using (just; nothing)
-open import Data.Nat.Base using (ℕ; suc; _≤_; _<_; z≤n; s≤s)
+open import Data.Nat.Base using (suc; _≤_; _<_; z≤n; s≤s)
 open import Data.Nat.Properties using (≤-refl; ≤-trans; n≤1+n; <-≤-trans)
 open import Data.Product.Base using (Σ; _×_; _,_; proj₁; proj₂)
 open import Data.String.Base using (String)
@@ -49,6 +49,7 @@ module R = Recovery P
 module S = Security P address (λ _ → attacker)
 module SP = SecurityProof P address (λ _ → attacker)
 module Semantics = AccountSemantics P
+open Semantics using (deviceAuth; deviceArguments; grantArguments)
 module GE = GrantEffects P
 module EP = GrantEffectsProof P
 open S using (AcceptedCall; activated; deviceAuthorised; grantAuthorised;
@@ -246,11 +247,11 @@ execute-grant-frame : ∀ k c op ctx xs → Withdrawal op →
   stringEqual k "unshielded_balances" ≡ false → stringEqual k "inbox" ≡ false →
   stringEqual k "inbox_count" ≡ false → Preserves k (Semantics.execute (Semantics.grant c op) ctx xs)
 execute-grant-frame k c withdrawUnshielded ctx xs unshieldedWithdrawal =
-  grant-frame k c withdrawUnshielded ctx (Semantics.parseGrantAuth c withdrawUnshielded xs) (take 3 xs) unshieldedWithdrawal
+  grant-frame k c withdrawUnshielded ctx (Semantics.parseGrantAuth c withdrawUnshielded xs) (grantArguments xs) unshieldedWithdrawal
 execute-grant-frame k c withdrawShielded ctx xs shieldedWithdrawal =
-  grant-frame k c withdrawShielded ctx (Semantics.parseGrantAuth c withdrawShielded xs) (take 3 xs) shieldedWithdrawal
+  grant-frame k c withdrawShielded ctx (Semantics.parseGrantAuth c withdrawShielded xs) (grantArguments xs) shieldedWithdrawal
 execute-grant-frame k c withdrawToContract ctx xs contractWithdrawal =
-  grant-frame k c withdrawToContract ctx (Semantics.parseGrantAuth c withdrawToContract xs) (take 3 xs) contractWithdrawal
+  grant-frame k c withdrawToContract ctx (Semantics.parseGrantAuth c withdrawToContract xs) (grantArguments xs) contractWithdrawal
 
 not-listed : ∀ {label labels} → All (λ k → stringEqual label k ≡ false) labels → label ∉ labels
 not-listed [] ()
@@ -270,17 +271,17 @@ accepted-counters env call {s} {t = t} (grantAuthorised c op dispatchWitness w E
   { nonce = frame-≤ "auth_nonce" {s = s} {t = t} (execute-grant-frame "auth_nonce" c op (executionContext address env) (callArguments call) w refl refl refl refl refl r)
   ; epoch = frame-≤ "device_epoch" {s = s} {t = t} (execute-grant-frame "device_epoch" c op (executionContext address env) (callArguments call) w refl refl refl refl refl r)
   ; generation = frame-≤ "grant_generation" {s = s} {t = t} (execute-grant-frame "grant_generation" c op (executionContext address env) (callArguments call) w refl refl refl refl refl r) }
-  where r = run _ (S.Dispatched.executed dispatchWitness)
+  where r = run _ (Dispatched.executed dispatchWitness)
 accepted-counters env call {s} {t = t} (depositedUnshielded dispatchWitness) = record
   { nonce = frame-≤ "auth_nonce" {s = s} {t = t} (public-frame "auth_nonce" (executionContext address env) (callArguments call) refl refl {s = s} {t = t} r)
   ; epoch = frame-≤ "device_epoch" {s = s} {t = t} (public-frame "device_epoch" (executionContext address env) (callArguments call) refl refl {s = s} {t = t} r)
   ; generation = frame-≤ "grant_generation" {s = s} {t = t} (public-frame "grant_generation" (executionContext address env) (callArguments call) refl refl {s = s} {t = t} r) }
-  where r = run _ (S.Dispatched.executed dispatchWitness)
+  where r = run _ (Dispatched.executed dispatchWitness)
 accepted-counters env call {s} {t = t} (depositedShielded dispatchWitness) = record
   { nonce = frame-≤ "auth_nonce" {s = s} {t = t} (private-frame "auth_nonce" (executionContext address env) (callArguments call) refl refl refl r)
   ; epoch = frame-≤ "device_epoch" {s = s} {t = t} (private-frame "device_epoch" (executionContext address env) (callArguments call) refl refl refl r)
   ; generation = frame-≤ "grant_generation" {s = s} {t = t} (private-frame "grant_generation" (executionContext address env) (callArguments call) refl refl refl r) }
-  where r = run _ (S.Dispatched.executed dispatchWitness)
+  where r = run _ (Dispatched.executed dispatchWitness)
 accepted-counters env call {s} {t = t} (recoverySubmitted dispatchWitness E recoverySig successorSig encoded) = record
   { nonce = frame-≤ "auth_nonce" {s = s} {t = t} (R.Frames.unwritten (R.Submission.Evidence.frame E) "auth_nonce"
       (not-listed (refl ∷ refl ∷ refl ∷ refl ∷ refl ∷ [])))
@@ -499,11 +500,11 @@ accepted-device-origin env call {s} {t = t} (deviceAuthorised c op dispatchWitne
   device-origin c op _ _ E
 accepted-device-origin env call {s} {t = t} (grantAuthorised c op dispatchWitness w E checked encoded) live =
   inj₁ (devices-frame {s = s} {t = t} (execute-grant-frame "devices" c op (executionContext address env) (callArguments call) w refl refl refl refl refl
-    (run _ (S.Dispatched.executed dispatchWitness))) live)
+    (run _ (Dispatched.executed dispatchWitness))) live)
 accepted-device-origin env call {s} {t = t} (depositedUnshielded dispatchWitness) live =
-  inj₁ (devices-frame {s = s} {t = t} (public-frame "devices" (executionContext address env) (callArguments call) refl refl {s = s} {t = t} (run _ (S.Dispatched.executed dispatchWitness))) live)
+  inj₁ (devices-frame {s = s} {t = t} (public-frame "devices" (executionContext address env) (callArguments call) refl refl {s = s} {t = t} (run _ (Dispatched.executed dispatchWitness))) live)
 accepted-device-origin env call {s} {t = t} (depositedShielded dispatchWitness) live =
-  inj₁ (devices-frame {s = s} {t = t} (private-frame "devices" (executionContext address env) (callArguments call) refl refl refl (run _ (S.Dispatched.executed dispatchWitness))) live)
+  inj₁ (devices-frame {s = s} {t = t} (private-frame "devices" (executionContext address env) (callArguments call) refl refl refl (run _ (Dispatched.executed dispatchWitness))) live)
 accepted-device-origin env call {s} {t = t} (recoverySubmitted dispatchWitness E recoverySig successorSig encoded) live =
   inj₁ (devices-frame {s = s} {t = t} (R.Frames.unwritten (R.Submission.Evidence.frame E) "devices"
     (not-listed (refl ∷ refl ∷ refl ∷ refl ∷ refl ∷ []))) live)
@@ -540,26 +541,26 @@ introduction-sound : ∀ {env call s x t es requests entry}
   member entry (introducedEntries E) ≡ true → EntryIntroduction entry s env call
 introduction-sound {call = call} {s = s} {entry = entry} (activated c dispatchWitness E) introduced
   with member-witness entry (Activation.initial E ∷ []) introduced
-... | Any.here refl = bootstrapped c (S.Dispatched.resolved dispatchWitness)
+... | Any.here refl = bootstrapped c (Dispatched.resolved dispatchWitness)
   (entry-reindex {s = s} {c = c} {a = Semantics.parseActivation c (callArguments call)}
     {count = 0} (Activation.epochCell E) (Activation.initialEntry E))
 ... | Any.there ()
 introduction-sound {call = call} {s = s} {entry = entry} (deviceAuthorised c op dispatchWitness E checked encoded) introduced
   with member-witness entry (deviceSeeds op (deviceArguments op (callArguments call))
     (DeviceCall.rolledEntry E)) introduced
-... | Any.here refl = rolled c op (S.Dispatched.resolved dispatchWitness)
+... | Any.here refl = rolled c op (Dispatched.resolved dispatchWitness)
   (entry-reindex {s = s} {c = c} {a = deviceAuth c op (callArguments call)}
     {count = suc (counter (deviceAuth c op (callArguments call)))}
     (Authorisation.epochCell (DeviceCall.authorised E)) (Authorisation.nextEntry (DeviceCall.authorised E)))
 ... | Any.there p with enrolled-origin op (deviceArguments op (callArguments call)) p
-... | same , refl = enrolled c (S.Dispatched.resolved dispatchWitness) (sym same)
+... | same , refl = enrolled c (Dispatched.resolved dispatchWitness) (sym same)
 introduction-sound (grantAuthorised _ _ _ _ _ _ _) ()
 introduction-sound (depositedUnshielded _) ()
 introduction-sound (depositedShielded _) ()
 introduction-sound (recoverySubmitted _ _ _ _ _) ()
 introduction-sound {s = s} {entry = entry} (recoveryFinalised dispatchWitness E) introduced
   with member-witness entry (R.Finalisation.Evidence.successor E ∷ []) introduced
-... | Any.here refl = recoveredSuccessor (S.Dispatched.resolved dispatchWitness)
+... | Any.here refl = recoveredSuccessor (Dispatched.resolved dispatchWitness)
   (D.cell-lookup "pending_entry" s (R.Stores.observed (R.Finalisation.Evidence.successorCell E)))
 ... | Any.there ()
 
@@ -617,7 +618,7 @@ rooted-counters history = history-counters
 
 recovery-boundary : ∀ {s recovered} → (history : Runs.History s) →
   (event : CommittedOccurrence s recovered) →
-  S.resolve (RuntimeCall.request (CommittedOccurrence.call event)) ≡ just Semantics.finaliseRecovery →
+  Semantics.resolve (RuntimeCall.request (CommittedOccurrence.call event)) ≡ just Semantics.finaliseRecovery →
   RecoveryBoundary s recovered
 recovery-boundary history event resolved = record
   { history = history ; event = event ; finaliseResolved = resolved
@@ -799,8 +800,8 @@ effect-preserves-disabled {s} {t} {target} (GE.grantSpent c op ctx ga xs w spent
 accepted-grant-effect : ∀ env call {s x t es requests} →
   AcceptedCall env call s x t es requests → GE.GrantEffect s t
 accepted-grant-effect env call {s} {t = t} (activated c dispatchWitness E) =
-  EP.execute-effect (GE.activationEntry c) (executionContext address env)
-    (callArguments call) {s = s} {t = t} (run _ (S.Dispatched.executed dispatchWitness))
+  EP.execute-effect (Semantics.activationEntry c) (executionContext address env)
+    (callArguments call) {s = s} {t = t} (run _ (Dispatched.executed dispatchWitness))
 accepted-grant-effect env call {s} {t = t} (deviceAuthorised c op dispatchWitness E checked encoded) =
   EP.body-effect op (executionContext address env)
     (deviceArguments op (callArguments call))
@@ -810,14 +811,14 @@ accepted-grant-effect env call {s} {t = t} (deviceAuthorised c op dispatchWitnes
       (Authorisation.unchanged (DeviceCall.authorised E) "grants" refl refl refl))
     (DeviceCall.bodyRun E)
 accepted-grant-effect env call {s} {t = t} (grantAuthorised c op dispatchWitness w E checked encoded) =
-  EP.execute-effect (GE.grantEntry c op w) (executionContext address env)
-    (callArguments call) {s = s} {t = t} (run _ (S.Dispatched.executed dispatchWitness))
+  EP.execute-effect (Semantics.grantEntry c op w) (executionContext address env)
+    (callArguments call) {s = s} {t = t} (run _ (Dispatched.executed dispatchWitness))
 accepted-grant-effect env call {s} {t = t} (depositedUnshielded dispatchWitness) =
-  EP.execute-effect GE.publicDepositEntry (executionContext address env)
-    (callArguments call) {s = s} {t = t} (run _ (S.Dispatched.executed dispatchWitness))
+  EP.execute-effect Semantics.publicDepositEntry (executionContext address env)
+    (callArguments call) {s = s} {t = t} (run _ (Dispatched.executed dispatchWitness))
 accepted-grant-effect env call {s} {t = t} (depositedShielded dispatchWitness) =
-  EP.execute-effect GE.privateDepositEntry (executionContext address env)
-    (callArguments call) {s = s} {t = t} (run _ (S.Dispatched.executed dispatchWitness))
+  EP.execute-effect Semantics.privateDepositEntry (executionContext address env)
+    (callArguments call) {s = s} {t = t} (run _ (Dispatched.executed dispatchWitness))
 accepted-grant-effect env call {s} {t = t} (recoverySubmitted dispatchWitness E recoverySig successorSig encoded) =
   GE.kept (EP.cell-frame "grants" s t (R.Frames.unwritten (R.Submission.Evidence.frame E) "grants"
     (not-listed (refl ∷ refl ∷ refl ∷ refl ∷ refl ∷ []))))
@@ -848,7 +849,7 @@ accepted-disabled env call (deviceAuthorised c removeDevice dispatchWitness E ch
   inj₁ (effect-preserves-disabled (accepted-grant-effect env call (deviceAuthorised c removeDevice dispatchWitness E checked encoded)) tt disabled)
 accepted-disabled env call {target = target} (deviceAuthorised c issueGrant dispatchWitness E checked encoded) disabled
   with equal target (IssueArguments.id (deviceArguments issueGrant (callArguments call))) in same
-... | true = inj₂ (issuedHere (S.Dispatched.resolved dispatchWitness)
+... | true = inj₂ (issuedHere (Dispatched.resolved dispatchWitness)
   (sym (G.equal-sound target (IssueArguments.id (deviceArguments issueGrant (callArguments call))) same)))
 ... | false = inj₁ (effect-preserves-disabled
   (accepted-grant-effect env call (deviceAuthorised c issueGrant dispatchWitness E checked encoded))
@@ -993,33 +994,33 @@ issue-nonces-strict issued₁ trace issued₂ rewrite issued-at-number issued₁
 
 accepted-device-evidence : ∀ {env call s x t es requests c op} →
   AcceptedCall env call s x t es requests →
-  S.resolve (RuntimeCall.request call) ≡ just (Semantics.device c op) →
+  Semantics.resolve (RuntimeCall.request call) ≡ just (Semantics.device c op) →
   DeviceCall c op (executionContext address env) (callArguments call) s x t
 accepted-device-evidence (activated _ dispatchWitness _) resolved
-  with trans (sym (S.Dispatched.resolved dispatchWitness)) resolved
+  with trans (sym (Dispatched.resolved dispatchWitness)) resolved
 ... | ()
 accepted-device-evidence (deviceAuthorised _ _ dispatchWitness E _ _) resolved
-  with trans (sym (S.Dispatched.resolved dispatchWitness)) resolved
+  with trans (sym (Dispatched.resolved dispatchWitness)) resolved
 ... | refl = E
 accepted-device-evidence (grantAuthorised _ _ dispatchWitness _ _ _ _) resolved
-  with trans (sym (S.Dispatched.resolved dispatchWitness)) resolved
+  with trans (sym (Dispatched.resolved dispatchWitness)) resolved
 ... | ()
 accepted-device-evidence (depositedUnshielded dispatchWitness) resolved
-  with trans (sym (S.Dispatched.resolved dispatchWitness)) resolved
+  with trans (sym (Dispatched.resolved dispatchWitness)) resolved
 ... | ()
 accepted-device-evidence (depositedShielded dispatchWitness) resolved
-  with trans (sym (S.Dispatched.resolved dispatchWitness)) resolved
+  with trans (sym (Dispatched.resolved dispatchWitness)) resolved
 ... | ()
 accepted-device-evidence (recoverySubmitted dispatchWitness _ _ _ _) resolved
-  with trans (sym (S.Dispatched.resolved dispatchWitness)) resolved
+  with trans (sym (Dispatched.resolved dispatchWitness)) resolved
 ... | ()
 accepted-device-evidence (recoveryFinalised dispatchWitness _) resolved
-  with trans (sym (S.Dispatched.resolved dispatchWitness)) resolved
+  with trans (sym (Dispatched.resolved dispatchWitness)) resolved
 ... | ()
 
 device-boundary : ∀ {c op s t} → Runs.History s →
   (event : CommittedOccurrence s t) →
-  S.resolve (RuntimeCall.request (CommittedOccurrence.call event)) ≡ just (Semantics.device c op) →
+  Semantics.resolve (RuntimeCall.request (CommittedOccurrence.call event)) ≡ just (Semantics.device c op) →
   DeviceBoundary c op s t
 device-boundary history event resolved
   with SP.accepted-call (CommittedOccurrence.environment event) (CommittedOccurrence.call event)

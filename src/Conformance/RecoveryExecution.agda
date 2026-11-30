@@ -4,8 +4,8 @@ open import Conformance.Primitives
 
 -- Guard-premised evaluation, admission, provenance and rejection properties.
 -- Definitions: RecoveryExecutionDefinitions; proofs: RecoveryExecutionProof.
--- Program.eval constructs a working state/journal; Contract.admit replays the
--- certified journal at the current state and submission time, enforcing deadlines.
+-- Program.eval records time conditions in the journal without checking them.
+-- Contract.admit checks them while replaying at submission time.
 -- Assumptions and limits: docs/conformance-recovery.md#checked-formal-scope
 -- and #ledger-primitive-boundary (including concrete-width guards).
 module Conformance.RecoveryExecution (P : Primitives)
@@ -57,8 +57,8 @@ finalisation-provenance : ∀ {s result t j} →
   t ≡ finalisationState s × j ≡ finalisationJournal s
 finalisation-provenance = Proof.finalisation-shape
 
--- Certified transactions retain their actual build view and successful execution.
--- Admission independently replays against the current state.
+-- Both witnesses use the same state to build and to admit the transaction.
+-- The submission time checks are separate from local readiness.
 
 submission-commits : ∀ now s a (ready : SubmissionReady s a) →
   holds (timeAtMost (nowUpper a)) now ≡ true →
@@ -80,8 +80,9 @@ finalisation-deadline : ∀ ctx s t → replay ctx (finalisationJournal s) s ≡
   holds (timeAtLeast (pendingNotBefore s)) ctx ≡ true
 finalisation-deadline = Proof.finalisation-deadline
 
--- Entry equality transports the certified transaction's dependent input.
--- The current admission state can differ from the transaction's build view.
+-- The bounds also apply when the admission state differs from the build view.
+-- Submission uses the certified input's upper bound. Finalisation uses the
+-- current state's pendingNotBefore. Entry equality identifies the input type.
 accepted-submission-deadline : ∀ now tx {s t}
   (isSubmission : Chain.Transaction.entry tx ≡ Account.recoverSubmit) →
   Chain.admit s (Chain.submit now tx) ≡ (t , Chain.accepted) →

@@ -23,7 +23,7 @@ open import Conformance.FullAccountLayouts
 import Conformance.FullAccountSignatureBindingProof P as BindingProof
 open import Data.Bool.Base using (true; false)
 open import Data.Empty using (⊥-elim)
-open import Data.List.Base using ([]; _∷_; take)
+open import Data.List.Base using ([]; _∷_)
 import Data.List.Relation.Unary.All as All
 open import Data.Maybe.Base using (just; nothing)
 open import Data.Maybe.Properties using (just-injective)
@@ -65,7 +65,7 @@ private
 
   historical-cap : ∀ {s c op ctx xs} (h : Runs.History s) → HistoryAgreement h →
     CallAgreement (Runtime.grant c op) ctx xs s (historyBook h) →
-    (E : GrantCallEvidence c op ctx (parseGrantAuth c op xs) (take 3 xs) s) → HistoricalCap h E
+    (E : GrantCallEvidence c op ctx (parseGrantAuth c op xs) (Runtime.grantArguments xs) s) → HistoricalCap h E
   historical-cap {s} {c} {op} {ctx} {xs} h agreed current E
     with find-opening (identifier E) (grantRecord E)
       (Accounted.correspondence (SpendingFacts.whole-history-stored-openings h agreed))
@@ -99,15 +99,15 @@ transaction-safety {s} {t} h event policy withdrawal historyAgreed intended scop
   ctx = occurrenceContext event
   xs = occurrenceArguments event
 
-  selected : ∀ {e} → Security.Dispatched e environment call s answer t effects → withdrawalEntry (just e)
-  selected d = subst withdrawalEntry (Security.Dispatched.resolved d) withdrawal
+  selected : ∀ {e} → Dispatched e environment call s answer t effects → withdrawalEntry (just e)
+  selected d = subst withdrawalEntry (Dispatched.resolved d) withdrawal
 
   classify : ∀ {requests} → Security.AcceptedCall environment call s answer t effects requests →
     Security.signedRequests s environment call ≡ requests → TransactionSafety h event policy
   classify (Security.activated c d _) _ = ⊥-elim (selected d)
   classify (Security.deviceAuthorised c op d E checked encoded) actual = record
     { request = Security.calledRequest E
-    ; classified = deviceWithdrawal c op (selected d) (Security.Dispatched.resolved d) E checked encoded
+    ; classified = deviceWithdrawal c op (selected d) (Dispatched.resolved d) E checked encoded
         (DeviceFacts.consumed-credentials-refused c op E (withdrawal-frame (selected d)))
     ; actualRequest = actual }
   classify (Security.grantAuthorised c op d w final checked encoded) actual = record
@@ -119,7 +119,7 @@ transaction-safety {s} {t} h event policy withdrawal historyAgreed intended scop
           (record { curve = c ; operation = op ; event = event ; resolved = resolved ; finalState = final }))
     ; actualRequest = actual }
     where
-    resolved = Security.Dispatched.resolved d
+    resolved = Dispatched.resolved d
     E = GrantFinalState.callEvidence final
     policyOpening = intended c op resolved
     -- Deterministic source id and lookup executions identify the policy witness

@@ -1,12 +1,41 @@
+# Recovery rules and admission
+
+A live device publishes session data; the wallet reconstructs the secret with
+[off-chain guardian contributions](Midnight.Passport.Semantics.html#pinned-recovery-architecture).
+The contract verifies signatures. Its supplied opening state may already contain
+a pending recovery. The [deployment-rooted occurrence theorem](Passport.AccountRecoveryOccurrenceProperties.html)
+identifies an actual prior submission for a full-account finalisation.
+
+* **Submit.** Nothing may be pending. Epoch and nonce must match. The current recovery,
+  successor device and next recovery keys must be live (neither identity nor small-order);
+  the recovery keys must differ. Signatures under the current recovery and successor
+  device keys must verify the same field-sized challenge binding the account, proposed
+  keys, next epoch, nonce and upper time bound `u`. At `now ≤ u`, record the successor
+  at counter zero and the next recovery key, set `notBefore = u + vetoWindow`, and
+  advance the round. Active authority stays unchanged.
+* **Cancel.** A device authorised at the current epoch and use counter can clear a
+  pending recovery even after `notBefore`. Authorisation rolls the counter and
+  advances the nonce and round.
+* **Finalise.** At `now ≥ notBefore`, anyone can enact a pending recovery whose
+  recovery key is still live. `corrected` advances the epoch, leaves the successor
+  as the sole device, installs the new recovery key, clears the live payload length
+  and pending fields, and advances the nonce and round.
+
+`Chain.admit` checks time and recorded results at submission. An intervening deposit
+advances the round, invalidating a recovery journal that read the old round.
+The slice checks the 32-bit epoch bound at finalisation; the full account checks it
+at submission. Only the historical `sourceShaped` comparator retains old device entries.
+
+Next: [Checking custody outcomes](Passport.AccountCustody.html).
+
+The parameter `self` is the account's byte-string domain for signing; the
+logical target for `Chain` is `Contract.self = 0`.
+
+```agda
 {-# OPTIONS --safe --without-K #-}
 
 open import Conformance.Primitives
 
--- Recovery-relevant shared account slice, with a caller-supplied post-bootstrap
--- State. Read contract, Chain.Admissions, then RecoveryExecution/RecoveryAuthority.
--- Circuit bodies: Conformance.Recovery; authorisation: Conformance.Custody.
--- TracePolicy is a separate theorem hypothesis, not an admission restriction.
--- Assumptions and limits: docs/conformance-recovery.md#checked-formal-scope.
 module Passport.AccountRecovery (P : Primitives)
   (self : Primitives.Bytes32 P) where
 
@@ -23,10 +52,6 @@ open import Midnight.ContractDSL.Program accountLedger Assertion
 open import Midnight.ContractDSL.Contract accountLedger Assertion
 
 open Primitives P
-
-------------------------------------------------------------------------
--- Entrypoints and authorisation
-------------------------------------------------------------------------
 
 data Gated : Set where
   withdrawUnshielded addDevice removeDevice rotateEncKey publishRecoverySession recoverCancel : Gated
@@ -71,12 +96,6 @@ Input recoverSubmit = SubmitArgs
 Input recoverFinalise = ⊤
 Input (jubjub g) = Payload g × Authorisation
 
-------------------------------------------------------------------------
--- Contract assembly
-------------------------------------------------------------------------
-
--- The variant argument is only for historical source-shaped conformance.
--- All advertised properties and unrestricted executions use contract below.
 circuit : Finalisation → (n : Name) → Input n → Program ⊤
 circuit variant depositUnshielded (c , a) = deposit c a
 circuit variant recoverSubmit = submitRecovery
@@ -88,11 +107,8 @@ assemble variant = record
   { self = 0 ; EntryPoint = Name ; Input = Input ; Result = λ _ → ⊤
   ; body = λ _ n a → circuit variant n a }
 
--- Intended proof subject: finalisation replaces the old device set with the
--- recorded successor. assemble sourceShaped is a historical comparator only.
 contract : Contract
 contract = assemble corrected
 
--- Logical account identity Contract.self = 0; the Bytes32 parameter self is the
--- challenge domain. See Conformance.Monitor for the transport identity boundary.
 module Chain = Contract contract
+```

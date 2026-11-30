@@ -1,8 +1,7 @@
 {-# OPTIONS --safe --without-K #-}
 
--- Positional ABI views of account.compact's GrantRecord and GrantScope at
--- fc19e471536febb2133f20e817847251622dcdf5. These are projections, not copies:
--- dispatch validates the tuple shapes before the source evaluator uses them.
+-- Positional views of the Passport account ABI at fc19e471536febb2133f20e817847251622dcdf5.
+-- dispatch validates the shapes. The projections read fields without decoding a copy.
 module Conformance.FullAccountLayouts where
 
 open import Conformance.FullAccountTypes using (Value; at; get)
@@ -63,6 +62,37 @@ module IssueArguments (xs : List Value) where
   windowCap = get 15 xs
   caller = get 16 xs
   salt = get 17 xs
+
+module WithdrawUnshieldedArguments (xs : List Value) where
+  color amount recipient : Value
+  color = get 0 xs
+  amount = get 1 xs
+  recipient = get 2 xs
+
+-- Key and contract withdrawals use the same wire order and different recipient atom types.
+module WithdrawShieldedArguments (xs : List Value) where
+  recipient color amount : Value
+  recipient = get 0 xs
+  color = get 1 xs
+  amount = get 2 xs
+
+-- A qualified coin appends mt_index to these fields.
+module CoinFields (coin : Value) where
+  nonce color value : Value
+  nonce = at 0 coin
+  color = at 1 coin
+  value = at 2 coin
+
+module PublishArguments (xs : List Value) where
+  recoveryKey sessionNonce phi1 phi2 phi3 phi4 phiLength wrap : Value
+  recoveryKey = get 0 xs
+  sessionNonce = get 1 xs
+  phi1 = get 2 xs
+  phi2 = get 3 xs
+  phi3 = get 4 xs
+  phi4 = get 5 xs
+  phiLength = get 6 xs
+  wrap = get 7 xs
 
 -- recover_submit's complete argument vector.
 module SubmitArguments (xs : List Value) where

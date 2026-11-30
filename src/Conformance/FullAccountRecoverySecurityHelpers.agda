@@ -577,7 +577,7 @@ module GrantPrefix where
     spent ← scopeCheck op ctx ga xs coin g
     GrantProof.coinCheck op ga coin
     h ← challenge c true (operationName op) ctx (authorisation ga)
-      (b32 identifier ∷ u64 (grantIssuedAt g) ∷ grantChallengeArgs op xs coin ga) (number (grantNonce g))
+      (grantChallengeAtoms op xs coin ga identifier g) (number (grantNonce g))
     settle c ga identifier g h spent
     result ← body op ctx xs coin none
     grant-change op ga result
@@ -617,9 +617,9 @@ module GrantPrefix where
     ... | refl , _ with split (GrantProof.coinCheck op ga coin) r₃
     ... | _ , t₄ , checked , r₄ with GrantProof.coinCheck-run op ga coin checked
     ... | refl , _ with split (challenge c true (operationName op) ctx (authorisation ga)
-      (b32 identifier ∷ u64 (grantIssuedAt g) ∷ grantChallengeArgs op xs coin ga) (number (grantNonce g))) r₄
+      (grantChallengeAtoms op xs coin ga identifier g) (number (grantNonce g))) r₄
     ... | h , t₅ , challenged , r₅ with GrantProof.challenge-run c true (operationName op) ctx (authorisation ga)
-      (b32 identifier ∷ u64 (grantIssuedAt g) ∷ grantChallengeArgs op xs coin ga) (number (grantNonce g)) challenged
+      (grantChallengeAtoms op xs coin ga identifier g) (number (grantNonce g)) challenged
     ... | _ , refl with split (settle c ga identifier g h spent) r₅
     ... | _ , t₆ , settled , r₆ = record
       { coin = coin

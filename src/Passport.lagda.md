@@ -1,7 +1,7 @@
 # Passport formal specification
 
-For checked guarantees, start at **Properties**. The preceding sections distinguish
-the reusable theory from the particular system each theorem describes.
+Start at Properties for the checked guarantees, or at Specification for the
+models they describe.
 
 ```agda
 {-# OPTIONS --safe #-}
@@ -10,36 +10,50 @@ module Passport where
 
 ## General theory
 
-A history records calls and their outcomes. Induction over a history lets us
-prove that a fact survives later calls, provided it holds initially and each
-call preserves it. Symbolic signing distinguishes approved honest issuance from
-attacker control of a key, whether owned from the start or later compromised.
+`Ledger` defines what an operation returns. `Program` evaluates operations on a working state and records a journal. `Contract` replays that journal when a transaction is submitted.
 
 ```agda
-import Midnight.ContractDSL.LifecycleProperties
-import Midnight.ContractDSL.SymbolicSigningProperties
+import Midnight.ContractDSL.Ledger
+import Midnight.ContractDSL.Program
+import Midnight.ContractDSL.Contract
+```
+
+`Lifecycle` describes histories of calls from deployment. `Semantics`
+interprets the custody architecture's channels and machines.
+
+```agda
+import Midnight.ContractDSL.Lifecycle
+import Midnight.Passport.Semantics
 ```
 
 ## Specification
 
-`Passport.Account` defines local execution of the pinned account contract.
-Two other models answer different questions. `AccountCustodyArchitecture`
-puts a reporting component over an abstract finalized ledger.
-`AccountRecovery` models certified recovery admission after bootstrap: it
-rechecks a transaction's journal against the state at submission.
-Neither model identifies a successful local call with native ledger adoption.
+`Account.step` runs the local Agda model of the pinned contract. Success returns the result and effects; refusal restores the original state. A local commit does not establish native ledger adoption.
 
 ```agda
 import Passport.Account
-import Passport.AccountCustodyArchitecture
+```
+
+`AccountRecovery.Chain.admit` checks a certified recovery journal after bootstrap. Replay uses the ledger state at submission, which may differ from the build view.
+
+```agda
 import Passport.AccountRecovery
 ```
+
+`AccountCustody.receive` checks each reported outcome against the abstract finalized ledger. `AccountCustodyArchitecture` uses the ledger state to answer balance queries.
+
+```agda
+import Passport.AccountCustody
+import Passport.AccountCustodyArchitecture
+```
+
+<a name="properties"></a>
 
 ## Properties
 
 ### Transaction safety
 
-For each committed withdrawal in a deployment-rooted local history, the theorem identifies the device or grant authorization and signed request. Under the opening agreements, grant spending stays within the issuance cap; the theorem does not establish native ledger adoption.
+For each withdrawal committed in a local history from deployment, the theorem identifies the device or grant authorization and the signed request. With the required opening agreements, grant spending stays within the issuance cap; native ledger adoption remains unproved.
 
 ```agda
 import Passport.TransactionSafetyProperties
@@ -47,7 +61,7 @@ import Passport.TransactionSafetyProperties
 
 ### Who authorized a call?
 
-Given token availability and exact-request agreement in the same history, a signed request traces back to approved honest signing or attacker control. Distinct canonical inputs have distinct fixed-layout encodings, not necessarily distinct hashes.
+Suppose the token is available and every honest signing with its key and digest in the same trace matches the whole verified request. Then either an approved honest signing produced that request or the attacker controls its key. Distinct canonical inputs have different encodings for a fixed layout, even if their hashes coincide.
 
 ```agda
 import Passport.AccountRequestDispatchProperties
@@ -57,7 +71,7 @@ import Passport.CommitmentEncodingProperties
 
 ### Grants, devices and recovery over time
 
-Grant withdrawals preserve account authority; a revoked grant or removed device entry stays excluded until reissued or reintroduced. Recovery finalisation enacts an actual submission from the account history.
+Grant withdrawals preserve account authority, and a revoked grant or removed device entry stays excluded until reissue or reintroduction. Recovery finalisation enacts a submission that occurred in the account history.
 
 ```agda
 import Passport.GrantEffectsProperties
@@ -69,7 +83,7 @@ import Passport.AccountRecoveryOccurrenceProperties
 
 ### Balances and permissionless calls
 
-Unshielded balances account for declared receipts and sends, not adopted ledger movements. Permissionless deposits preserve authority but consume finite capacity.
+The unshielded balance tracks the receipts and sends the contract declares, without assuming the ledger adopted them. Permissionless deposits preserve authority but use some of the account's finite capacity.
 
 ```agda
 import Passport.UnshieldedAccountingProperties
@@ -78,7 +92,7 @@ import Passport.OutsiderPreservationProperties
 
 ### Ledger and custody
 
-The abstract finalized ledger accounts for transfers and fees and rejects reused transaction identifiers. With a complete finalized view and the four passport-key relay laws, balance reports are sound and an exact answer is enabled, not necessarily delivered.
+The abstract finalized ledger accounts for transfers and fees and rejects previously accepted transaction identifiers. Given a complete finalized view and the four passport-key relay laws, reported balances are sound and an exact answer can be enabled; delivery is not guaranteed.
 
 ```agda
 import Passport.FinalizedLedgerProperties
@@ -87,7 +101,7 @@ import Passport.AccountCustodyArchitectureProperties
 
 ### Execution and representation
 
-Local account execution is deterministic and refusal leaves state unchanged. The VM interpreter agrees with its bounded execution rules; this is not compiler refinement.
+Local account execution is deterministic, and a refused call leaves the state unchanged. The VM interpreter agrees with its bounded execution rules; the proof does not cover the compiler.
 
 ```agda
 import Conformance.FullAccountProperties
@@ -96,7 +110,7 @@ import Conformance.VMProperties
 
 ### Recovery admission
 
-Certified recovery admission enforces submission and finalisation deadlines. After corrected finalisation, compromised device keys remain excluded under key-entry separation, a safe successor and a policy ruling out their reintroduction.
+Admission checks the deadlines for certified recovery submissions and finalisations. After corrected finalisation, compromised device keys stay excluded if key entries are separated, the successor is safe and the subsequent trace satisfies the policy against reintroduction.
 
 ```agda
 import Conformance.RecoveryExecution
@@ -106,13 +120,11 @@ import Conformance.RecoveryAuthority
 ## Conformance testing
 
 The [full-account comparison](https://github.com/input-output-hk/arc-passport-formal-spec/blob/main/docs/conformance-testing-plan.md)
-runs the implementation and model on the same cases. Agreement is finite
-evidence, not proof that the deployed contract refines the specification.
-Separate recovery comparisons replay observed transitions; custody examples
-exercise the abstract finalized-ledger interface.
-
-The supporting modules below cover the executable signing and submission
-interfaces, storage laws, wire formats and examples used alongside the models.
+runs the implementation and model on the same cases. Agreement on those cases
+does not prove that the deployed contract refines the specification.
+The recovery comparisons replay observed transitions. The custody examples
+exercise the abstract finalized ledger. Supporting modules define executable
+signing and submission interfaces, storage laws and wire formats.
 
 ```agda
 import Midnight.ContractDSL.SymbolicSigningExecution

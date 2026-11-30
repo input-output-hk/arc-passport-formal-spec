@@ -1,3 +1,12 @@
+# The two-account ledger
+
+In this [ledger][ledger], a read returns an account's balance without
+changing either balance. A transfer returns `tt` and preserves the
+total if the sender has enough funds; otherwise it fails with
+`insufficientFunds`. The [send program][balance] rejects zero, which
+the ledger allows.
+
+```agda
 {-# OPTIONS --safe --without-K #-}
 
 module Midnight.ContractDSL.BalanceLedger where
@@ -20,7 +29,6 @@ other : Account → Account
 other alice = bob
 other bob = alice
 
--- A finite two-account balance map; it has no Midnight fields or digests.
 record State : Set where
   constructor balances
   field aliceBalance bobBalance : ℕ
@@ -76,3 +84,7 @@ balanceLedger : Semantics
 balanceLedger = record
   { State = State ; Kind = Kind ; Res = Res ; Op = Op ; Failure = λ _ → Failure
   ; prepare = prepare ; DecEq-Res = λ {k} → resultEquality k }
+```
+
+[ledger]: https://github.com/input-output-hk/arc-passport-formal-spec/blob/main/src/Midnight/ContractDSL/Ledger.lagda.md
+[balance]: https://github.com/input-output-hk/arc-passport-formal-spec/blob/main/src/Midnight/ContractDSL/Balance.lagda.md

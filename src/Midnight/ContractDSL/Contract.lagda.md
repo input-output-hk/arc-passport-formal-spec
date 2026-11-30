@@ -1,3 +1,12 @@
+<a name="building-and-admitting-a-transaction"></a>
+
+# Building and admitting a transaction
+
+A transaction certifies that running the given entrypoint and input at
+its target on the build view produced the recorded execution. `build`
+targets the contract's own address; the slot is supplied at submission.
+
+```agda
 {-# OPTIONS --safe --without-K #-}
 
 open import Midnight.ContractDSL.Ledger
@@ -40,7 +49,17 @@ record Contract : Set₁ where
   ... | inj₁ err = inj₁ err
   ... | inj₂ run = inj₂ record
     { target = self ; entry = n ; input = a ; view = s ; execution = run ; certified = evaluated }
+```
 
+<a name="admitting-a-submission"></a>
+
+## Admitting a submission
+
+`admit` rejects a wrong target or a failed replay at the submission
+slot, leaving the state unchanged. `Admissions` allows any submission
+order, slots and build views at a single contract instance.
+
+```agda
   data Verdict : Set where
     accepted rejected : Verdict
 
@@ -52,9 +71,11 @@ record Contract : Set₁ where
         nothing  → s , rejected
         (just t) → t , accepted
 
-  -- Attempts at one contract instance; slots, build views and order are
-  -- unrestricted. Monotone time and scheduling policies are not assumed.
   data Admissions : State → State → Set where
     done : ∀ {s} → Admissions s s
     next : ∀ {s u t} (q : Submission) (v : Verdict) →
       admit s q ≡ (u , v) → Admissions u t → Admissions s t
+```
+
+Next: [deployment and call histories](Midnight.ContractDSL.Lifecycle.html).
+For a worked example of replay, see [Alice's transfer](Midnight.ContractDSL.Balance.html#worked-evaluation).

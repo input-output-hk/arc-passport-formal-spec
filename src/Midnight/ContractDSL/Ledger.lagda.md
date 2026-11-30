@@ -1,3 +1,11 @@
+<a name="programs-and-ledgers"></a>
+
+# Programs and ledgers
+
+Programs use the ledger through `Semantics`. On replay, an operation
+must still succeed on the current state and return the recorded result.
+
+```agda
 {-# OPTIONS --safe --without-K #-}
 
 module Midnight.ContractDSL.Ledger where
@@ -24,6 +32,8 @@ module Execution (L : Semantics) where
   ... | yes _ = just t
   ... | no _ = nothing
 
-  -- Recompute the operation in the current state, requiring its recorded result.
   apply : {k : Kind} → Op k → Res k → State → Maybe State
   apply o r s = validate o r (prepare o s)
+```
+
+Next: [Writing and running programs](Midnight.ContractDSL.Program.html).

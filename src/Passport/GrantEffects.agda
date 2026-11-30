@@ -2,11 +2,9 @@
 
 open import Conformance.FullAccountTypes
 
--- Issuance and revocation may change other cells before mutating the grants
--- map. At the mutation point that map still equals the original map.
+-- Issuance and revocation may change other cells first. The grants map still
+-- equals its original value when either operation reaches the map update.
 module Passport.GrantEffects (P : Primitives) where
-
-import Conformance.FullAccount as Model
 
 open import Conformance.FullAccountBody P
 open import Conformance.FullAccountCrypto P
@@ -83,15 +81,3 @@ data GrantEffect (before after : State) : Set where
   cleared : cell "grants" after ≡ tuple [] → GrantEffect before after
   grantSpent : ∀ c op ctx ga xs → Withdrawal op → SpendMutation c op ctx ga xs before after →
     GrantEffect before after
-
-open Model.AccountSemantics P using (Entrypoint; activation; device; grant;
-  depositPublic; depositPrivate; submitRecovery; finaliseRecovery)
-
-data RuntimeEntrypoint : Entrypoint → Set where
-  activationEntry : ∀ c → RuntimeEntrypoint (activation c)
-  deviceEntry : ∀ c op → RuntimeEntrypoint (device c op)
-  grantEntry : ∀ c op → Withdrawal op → RuntimeEntrypoint (grant c op)
-  publicDepositEntry : RuntimeEntrypoint depositPublic
-  privateDepositEntry : RuntimeEntrypoint depositPrivate
-  submissionEntry : RuntimeEntrypoint submitRecovery
-  finalisationEntry : RuntimeEntrypoint finaliseRecovery

@@ -43,6 +43,3 @@ module BalanceAccounting {A B : Channel} (M : Machine A B)
   PromptlyAccurate : Set
   PromptlyAccurate = ∀ {s} (t : Trace M s₀ s) →
     ∃[ a ] (+ a ≡ realBalance t × Answers s a)
-
-  Statement : Set
-  Statement = Sound × EventuallyAccurate

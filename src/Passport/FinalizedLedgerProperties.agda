@@ -2,8 +2,10 @@
 
 open import Relation.Binary.Definitions using (DecidableEquality)
 
--- Theorems concern the finalized-only model in FinalizedLedger. The supplied
--- authorization policy is an assumption, not a cryptographic implementation.
+-- For a transaction to be valid, its ID must not have been accepted before,
+-- the supplied decidable authorization policy must approve it, and its debits
+-- must be funded by the prestate. For each pair of an account and an asset,
+-- the ledger sums outgoing transfers and fees before applying credits.
 -- Here m ⊖ n is integer-valued subtraction of natural amounts, not truncation.
 module Passport.FinalizedLedgerProperties
   (Account Asset TxId : Set)
@@ -125,6 +127,7 @@ module Execution
   accepted-fresh : finalize s t ≡ accepted s′ → ¬ (txId t ∈ acceptedIds s)
   accepted-fresh = P.accepted-fresh
 
+  -- Finalized includes every finite sequence of attempts, including rejections.
   history-preserves-id : Finalized s s′ → i ∈ acceptedIds s → i ∈ acceptedIds s′
   history-preserves-id = P.history-preserves-id
 

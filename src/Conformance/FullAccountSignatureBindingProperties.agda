@@ -2,13 +2,10 @@
 
 open import Conformance.FullAccountTypes
 
--- Signature binding for the full account (Conformance.FullAccountSignatureBinding).
--- From actual successful verification: primitive observations, state-free
--- acceptance, and the source-computed request whose encoding is the accepted
--- digest. Then symbolic provenance of that request's token. Nothing here
--- proves unforgeability, hash injectivity or human consent; request-level
--- conclusions take the explicit trace-scoped IssuedAgreement premise.
--- Proofs: Conformance.FullAccountSignatureBindingProof.
+-- Verification takes a supplied challenge. The source challenge computation
+-- connects it to a request whose encoding equals the signed digest.
+-- Provenance requires token availability. Agreement on the honestly issued
+-- request's view also requires the trace-scoped IssuedAgreement premise.
 module Conformance.FullAccountSignatureBindingProperties (P : Primitives) where
 
 open import Conformance.FullAccountBody P using (operationName)

@@ -2,8 +2,8 @@
 
 open import Relation.Binary.Definitions using (DecidableEquality)
 
--- Local conclusions are proved for every genesis ledger and every qualified
--- key. No accounting or query-serving hypothesis is supplied by a caller.
+-- Given the supplied ledger authorization policy, these local guarantees hold
+-- for any initial ledger and any key (a pair of an account and an asset).
 module Passport.AccountCustodyProperties
   (Account Asset TxId : Set)
   (_≟Account_ : DecidableEquality Account)
@@ -43,6 +43,8 @@ module Execution
   open E hiding (module MachineInterface)
   open E.Finalize
 
+  -- Custody accepts a claimed outcome only if it matches the ledger's decision.
+  -- It accepts a matching rejection without changing state.
   receive-adopted : finalize s t ≡ Ledger.accepted (apply s t) →
     receive s (adopted t) ≡ just (apply s t)
   receive-adopted = P.receive-adopted
@@ -64,10 +66,14 @@ module Execution
     module Local (k : Key) (s₀ : State) =
       BalanceAccounting accountCustody (acPort k) (txValue k) s₀ (report s₀ k)
 
+    -- For k, flow adds adopted credits and subtracts outgoing transfers and paid
+    -- fees. Rejected events and queries contribute zero.
     trace-accounting : (k : Key) (run : Trace accountCustody s₀ s) →
       + report s k ≡ + report s₀ k + flow (txValue k) run
     trace-accounting = Pᴹ.trace-accounting
 
+    -- Sound bounds each enabled answer by the balance accounted for by the trace.
+    -- PromptlyAccurate says an exact answer is available without any further steps.
     sound : ∀ k s₀ → Local.Sound k s₀
     sound = Pᴹ.sound
 
@@ -81,14 +87,9 @@ module Execution
       n ≡ report s k
     answer-exact = Pᴹ.answer-exact
 
+    -- Any query step answers that query, and such a step exists in every state.
     answersOnly : ∀ k → AnswersOnly (acPort k)
     answersOnly = Pᴹ.answersOnly
 
     canAnswer : ∀ k → CanAnswer (acPort k)
     canAnswer = Pᴹ.canAnswer
-
-    receive-step : ∀ {e} → receive s e ≡ just s′ → Step s (chainInput e) nothing s′
-    receive-step = Pᴹ.receive-step
-
-    step-receive : ∀ {e} → Step s (chainInput e) nothing s′ → receive s e ≡ just s′
-    step-receive = Pᴹ.step-receive

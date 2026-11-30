@@ -4,7 +4,7 @@ Formalisation notes for P5′ and P11–P16 in
 [PROMISES.md](https://github.com/midnightntwrk/passport/blob/security-promises/docs/plans/PROMISES.md#security-properties).
 That document gives the user-facing requirements and invariants; this one records
 proposed formal statements and their assumptions. The
-[proof status report](proof-status-report.md) is the checked-claim inventory.
+[proof status report](proof-status-report.md) lists the claims already checked.
 
 ## Assurance and modelling status
 
@@ -57,15 +57,14 @@ A live device can cancel; in total loss the veto window is only a delay/alarm.
 
 **Evidence:** [ordinary rotation](https://github.com/midnightntwrk/passport/blob/5d12798321d3daba37b1da90162ee1468daf38a6/contract/contracts/account.compact#L1220-L1247),
 [submission, cancellation, and finalisation](https://github.com/midnightntwrk/passport/blob/5d12798321d3daba37b1da90162ee1468daf38a6/contract/contracts/account.compact#L2754-L2878).
-**Checked evidence and limits:** the status report distinguishes
-[earlier corrected recovery admission](proof-status-report.md#earlier-corrected-recovery-admission),
+The status report covers [earlier corrected recovery admission](proof-status-report.md#earlier-corrected-recovery-admission),
 [pinned-main submission/finalisation occurrence](proof-status-report.md#recovery-submission-and-finalisation),
 and [post-recovery device exclusion](proof-status-report.md#post-recovery-device-exclusion).
-Neither route establishes the complete promise above. Concrete cryptographic
-realization, guardian consent, trustworthy chain time, ledger adoption and
-timely cancellation remain separate obligations. The
-[recovery conformance record](conformance-recovery.md) owns historical comparisons
-and the stamped-map repair boundary.
+Neither the earlier admission proofs nor the pinned-main results establish the
+full promise. Concrete cryptographic realization, guardian consent, trustworthy
+chain time, ledger adoption, and timely cancellation remain separate obligations.
+See the [recovery conformance record](conformance-recovery.md) for historical
+comparisons and the scope of the stamped-map repair.
 
 ### P11 · Transaction safety
 
@@ -83,12 +82,12 @@ cryptographic and compromise assumptions, not exclusive production of signature
 bytes: the [ECDSA policy](https://github.com/midnightntwrk/passport/blob/5d12798321d3daba37b1da90162ee1468daf38a6/docs/mps-mip/mips/mip-xxxx-signature-schemes.md#L238-L246)
 accepts both `(r, s)` and `(r, n−s)` for the same single execution.
 
-**Checked local component, not the adoption-level promise:** the
-[status report](proof-status-report.md#composed-local-transaction-safety)
-records the composed committed-local-withdrawal theorem and its supporting
-authorization, scope, spending and replay claims. Its opening agreements and
-same-history symbolic token-availability/trace-agreement premises remain explicit.
-“Committed” in that theorem means successful local execution, not ledger adoption.
+The [status report](proof-status-report.md#composed-local-transaction-safety)
+describes the local withdrawal theorem: it identifies the authorization and,
+under the opening agreements, establishes grant scope, spending and conditional
+replay guarantees. Exact-request provenance also requires symbolic token
+availability and agreement on the request in the same history.
+"Committed" means successful local execution here, not ledger adoption.
 
 The [ledger-adoption boundary](ledger-adoption-boundary.md) specifies the missing
 source-call/segment correspondence. A deployment-rooted projection must cover
@@ -100,11 +99,11 @@ The [comparison plan](conformance-testing-plan.md#pinned-main-full-account-execu
 records finite partial-execution diagnostics and their disabled-validation limits;
 they do not discharge this obligation.
 
-P7's cumulative allowance is issuance-scoped (I-7.8), not a per-operation cap or
-rate limit. Fresh issuance requires account authorization and starts a separate
-bounded episode; it must not erase the accounting of earlier spending.
-Explicit device re-enrolment and same-id grant reissue remain supported
-authorization paths, not violations of an unconditional permanent-ban promise.
+P7's cumulative allowance applies across an issuance (I-7.8); it is neither a
+per-operation cap nor a rate limit. Fresh issuance requires account authorization
+and starts a separate bounded episode. It must preserve the accounting of
+earlier spending. The authorization rules permit explicit device re-enrolment and
+same-id grant reissue, so they do not impose an unconditional permanent ban.
 
 ### P12 · Snapshot-aware value integrity
 
@@ -138,10 +137,10 @@ separately authorised spend.
 The [checked accounting inventory](proof-status-report.md#custody-and-architecture-preservation-of-value)
 distinguishes abstract finalized-ledger/custody reporting from the
 [local unshielded precursor](proof-status-report.md#unshielded-accounting).
-Neither supplies the snapshot/completeness semantics or synchronization model
-above. The implementation still needs authenticated ledger/effect and fee
-correspondence; enabled exact answers or one favourable continuation do not prove
-`SnapshotProgress` on every fair execution.
+Neither result models snapshots, report completeness, or synchronization. The
+implementation still needs authenticated correspondence for ledger effects and
+fees. An enabled exact answer or a single favourable continuation does not
+establish `SnapshotProgress` on every fair execution.
 
 ### P13 · Funds availability
 
@@ -195,12 +194,12 @@ an extra client copy. Neither gap is fixed or proved here.
 
 The pinned implementation's
 [wrong-change/wrong-key ciphertext and device-recording-gap findings](proof-status-report.md#other-findings)
-leave this durability/binding candidate **not established**. The
+leave durability and binding unproved. See the
 [comparison plan](conformance-testing-plan.md#native-execution-evidence)
-records the native probe coverage. An append-only theorem or honest-client
-encryption law cannot replace an enforced description/encryption relation
-against malicious authorized delegates and an implemented crash-safe device
-protocol.
+for the native probe coverage. The implementation must enforce description and
+encryption binding even for malicious authorized delegates and provide a
+crash-safe device protocol. An append-only theorem or an honest-client
+encryption law cannot meet those requirements.
 
 ### P14 · Private proving
 
@@ -287,9 +286,10 @@ DeploymentAuthenticity = ∀ {s c} (t : Trace M s₀ s) →
 ```
 
 The [restricted preservation result](proof-status-report.md#restricted-outsider-preservation)
-is not the `AvailableVia` conclusion above: preserving authority bytes does not
-establish usable or decryptable recovery information or available execution.
-Deposits consume finite round capacity; inbox/nonce exhaustion, fees/proving
-resources, time-dependent expiry and native asset admission remain separate.
+does not establish `AvailableVia`: intact authority bytes do not guarantee
+usable or decryptable recovery information or the ability to execute an
+operation. Deposits consume finite round capacity. Inbox and nonce exhaustion,
+fees and proving resources, time-dependent expiry, and native asset admission
+remain separate concerns.
 
 The sketches assume adopted ledger state is final. Reorg semantics remain open.

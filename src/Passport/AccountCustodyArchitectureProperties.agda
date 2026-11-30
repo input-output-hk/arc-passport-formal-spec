@@ -2,9 +2,8 @@
 
 open import Relation.Binary.Definitions using (DecidableEquality)
 
--- For the supplied ledger authorization policy and complete finalized view,
--- concrete custody discharges all four local accounting and query premises.
--- The four passport-key relay laws remain assumptions about component behavior.
+-- See AccountCustodyProperties for the local guarantees. Interpreting the result
+-- as a chain balance requires a complete initial ledger and finalized event stream.
 module Passport.AccountCustodyArchitectureProperties
   (Account Asset TxId : Set)
   (_≟Account_ : DecidableEquality Account)
@@ -17,9 +16,6 @@ open import Relation.Nullary.Decidable using (Dec)
 open import CategoricalCrypto.Channel.Core
 open import CategoricalCrypto.Machine.Core
 open import CategoricalCrypto.Machine.Relay
-open import CategoricalCrypto.Machine.Simulation
-open import Midnight.Passport.BalanceAccounting
-open import Midnight.Passport.Flow using (simAC)
 open import Midnight.Passport.Semantics using (MachineModel)
 import Passport.AccountCustodyArchitecture
 import Passport.AccountCustodyArchitectureProof
@@ -53,18 +49,16 @@ module Execution
       (key : Key) where
 
       module O = D.Observation components s₀ key
-      open O.Theorem using (pkRelay)
+      open O.Theorem using (module G; pkRelay)
 
-      -- The initial balance is read from the custody component of the initial
-      -- whole-system state; callers cannot choose an unrelated scalar balance.
-      module G = BalanceAccounting
-        (MachineModel.⟦architecture⟧ (machineModel components))
-        (O.Ports.userPort (MachineModel.⟦architecture⟧ (machineModel components)))
-        O.Theorem.txValue s₀
-        (A.C.report (Sim.π (simAC (machineModel components)) s₀) key)
-
-      -- Every reported balance is bounded by genesis plus signed adopted flow;
-      -- an exact answer is enabled after a continuation with zero net flow.
+      -- For this key, every query step must forward the query, and every reply
+      -- step must forward the reply. Both kinds of forwarding step exist in
+      -- every relay state. A user answer requires the matching custody reply
+      -- on that same step.
+      -- After any trace, Sound bounds each enabled answer by the initial custody
+      -- balance plus adopted receipts, less sends and fees. EventuallyAccurate
+      -- says there is a continuation with zero net flow (possibly empty) after
+      -- which an exact answer is enabled. It does not guarantee delivery.
       preservation-of-value
         : ForwardsQuery pkRelay → ForwardsAnswer pkRelay
         → NoInvention pkRelay → Responsive pkRelay

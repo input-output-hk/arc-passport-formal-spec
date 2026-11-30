@@ -1,9 +1,11 @@
 {-# OPTIONS --safe --without-K #-}
 
--- Canonical typed preimages, not hash outputs, are distinguished here.
--- Read CommitmentEncoding.Canonical for exact widths/bounds and
--- CommitmentLayouts for the audited source field order. Native codec
--- correspondence and source admission of these conditions remain obligations.
+-- Round trips and distinctness apply within a fixed shape or layout. The results
+-- cover neither comparisons across layouts nor hash outputs. Canonical checks
+-- types, widths and bounds. CanonicalAtoms also fixes atom count, order and labels.
+-- The encoder writes only the values; the decoder restores labels from the layout.
+-- CommitmentLayouts gives the audited source field order. It remains to show that
+-- the native codec matches this model and that source admission enforces these conditions.
 -- No recovery of omitted fields, absent-caller salt, or semantic curve points.
 module Passport.CommitmentEncodingProperties where
 

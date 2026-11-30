@@ -27,15 +27,6 @@ open import Data.Sum.Base using (_⊎_)
 open import Data.Unit.Base using (tt)
 open import Relation.Binary.PropositionalEquality using (_≡_)
 
--- The held coin grantCall reads: present only for the shielded withdrawals.
-grantCoin : Operation → Context → Value
-grantCoin op ctx = if shielded op then heldCoin ctx else none
-
--- The argument atoms grantCall passes to the grant challenge.
-grantChallengeAtoms : Operation → List Value → Value → GrantAuth → Value → Value → List Atom
-grantChallengeAtoms op xs coin ga identifier g =
-  b32 identifier ∷ u64 (grantIssuedAt g) ∷ grantChallengeArgs op xs coin ga
-
 -- The P-256 origin-hash preimage hashed by authenticateGrant's curve guard.
 grantOriginPreimage : GrantAuth → List Atom
 grantOriginPreimage ga =
@@ -83,7 +74,7 @@ record ScopeAdmitted (op : Operation) (ctx : Context) (ga : GrantAuth) (xs : Lis
     (coin : Value) (s : State) (g : Value) (spent : ℕ) : Set where
   field operationAllowed : scopeAllows op (grantScope g) ≡ bool true
         callerAdmitted : CallerAdmitted ctx ga s (grantScope g)
-        objectCommitted : Run (objectCommit (salt ga) (if shielded op then at 1 coin else get 0 xs)
+        objectCommitted : Run (objectCommit (salt ga) (scopeAsset op xs coin)
           (recipientKind ga) (pinnedRecipient ga) (nat (maxCoinValue ga))) s
           (scopeObjectCommitment (grantScope g)) s
         perCallCap : amountOf op xs ≤ number (scopePerCallCap (grantScope g))
@@ -96,7 +87,7 @@ record ScopeAdmitted (op : Operation) (ctx : Context) (ga : GrantAuth) (xs : Lis
 -- The shielded-coin guards grantCall runs after scopeCheck.
 CoinAdmitted : Operation → GrantAuth → Value → State → Set
 CoinAdmitted op ga coin s = shielded op ≡ false ⊎
-  (shielded op ≡ true × number (at 2 coin) ≤ maxCoinValue ga ×
+  (shielded op ≡ true × number (CoinFields.value coin) ≤ maxCoinValue ga ×
    lookupCell "enc_key" (ledger s) ≡ just (encryptionKey ga))
 
 -- settle's record update: nonce and spent commitment replace fields 3 and 4.
@@ -162,12 +153,6 @@ SpentOpeningsAgree callSalt callSpent storedSalt storedTotal = ∀ {v s₁ s₂}
   callSalt ≡ storedSalt × callSpent ≡ storedTotal
 
 open GrantCallEvidence public
-
--- The grant-authenticated runtime entrypoints (AccountSemantics.spendOperations).
-data Withdrawal : Operation → Set where
-  unshieldedWithdrawal : Withdrawal withdrawUnshielded
-  shieldedWithdrawal : Withdrawal withdrawShielded
-  contractWithdrawal : Withdrawal withdrawToContract
 
 -- The record an accepted withdrawal leaves under its grant id in the final
 -- state t: the evidence's record with nonce + 1 and the new spent commitment

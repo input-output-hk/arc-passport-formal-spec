@@ -15,7 +15,6 @@ open import Conformance.FullAccountSignatureBinding P
 import Conformance.FullAccountSignatureBindingProof P as Binding
 open import Data.Bool.Base using (true; false)
 open import Data.Empty using (⊥; ⊥-elim)
-open import Data.List.Base using (take)
 open import Data.Maybe.Base using (just)
 open import Data.Maybe.Properties using (just-injective)
 open import Data.Nat.Base using (ℕ; suc; _≤_; _<_)
@@ -25,6 +24,7 @@ open import Data.Sum.Base using (_⊎_; inj₁; inj₂)
 open import Data.Unit.Base using (tt)
 import Midnight.ContractDSL.SymbolicSigning as Signing
 import Passport.Account as Account
+import Passport.AccountDispatchProof P as Dispatch
 open import Passport.AccountLifecycle P hiding (run)
 open import Passport.AccountOccurrence P address
 open import Passport.GrantEffects P
@@ -41,32 +41,16 @@ private
   open S using (AcceptedCall; activated; deviceAuthorised; grantAuthorised;
     depositedUnshielded; depositedShielded; recoverySubmitted; recoveryFinalised)
 
-  accepted-spend : ∀ {c op s t requests} (event : CommittedOccurrence s t) →
-    AcceptedCall (CommittedOccurrence.environment event) (CommittedOccurrence.call event)
-      s (CommittedOccurrence.answer event) t (CommittedOccurrence.effects event) requests →
-    Resolved event (Runtime.grant c op) → Spend s t
-  accepted-spend event (activated _ d _) resolved with trans (sym (S.Dispatched.resolved d)) resolved
-  ... | ()
-  accepted-spend event (deviceAuthorised _ _ d _ _ _) resolved with trans (sym (S.Dispatched.resolved d)) resolved
-  ... | ()
-  accepted-spend event (grantAuthorised c op d w final _ _) resolved
-    with trans (sym (S.Dispatched.resolved d)) resolved
-  ... | refl = record
-    { curve = c ; operation = op ; event = event ; resolved = resolved ; finalState = final }
-  accepted-spend event (depositedUnshielded d) resolved with trans (sym (S.Dispatched.resolved d)) resolved
-  ... | ()
-  accepted-spend event (depositedShielded d) resolved with trans (sym (S.Dispatched.resolved d)) resolved
-  ... | ()
-  accepted-spend event (recoverySubmitted d _ _ _ _) resolved with trans (sym (S.Dispatched.resolved d)) resolved
-  ... | ()
-  accepted-spend event (recoveryFinalised d _) resolved with trans (sym (S.Dispatched.resolved d)) resolved
-  ... | ()
-
 certify-spend : ∀ {c op s t} (event : CommittedOccurrence s t) →
   Resolved event (Runtime.grant c op) → Spend s t
-certify-spend event resolved with SP.accepted-call (CommittedOccurrence.environment event)
-  (CommittedOccurrence.call event) (CommittedOccurrence.executed event)
-... | _ , certificate , _ = accepted-spend event certificate resolved
+certify-spend {c} {op} event named with Dispatch.runtime-entrypoint (CommittedOccurrence.call event) named
+... | Runtime.grantEntry _ _ w = record
+  { curve = c ; operation = op ; event = event ; resolved = named
+  ; finalState = G.grant-final-state c op (occurrenceContext event) (Runtime.parseGrantAuth c op xs)
+      (Runtime.grantArguments xs) w
+      (Dispatch.execution-at address (CommittedOccurrence.environment event) (CommittedOccurrence.call event)
+        (CommittedOccurrence.executed event) named) }
+  where xs = occurrenceArguments event
 
 private
   Retained : Value → Issuance → ℕ → State → Set
@@ -143,7 +127,7 @@ private
   accepted-no-issue env call (deviceAuthorised c addDevice d E v e) absent = tt
   accepted-no-issue env call (deviceAuthorised c removeDevice d E v e) absent = tt
   accepted-no-issue env call (deviceAuthorised c issueGrant d E v e) absent same =
-    absent (issuedHere (S.Dispatched.resolved d) (sym same))
+    absent (issuedHere (Dispatched.resolved d) (sym same))
   accepted-no-issue env call (deviceAuthorised c revokeGrant d E v e) absent = tt
   accepted-no-issue env call (deviceAuthorised c revokeAllGrants d E v e) absent = tt
   accepted-no-issue env call (deviceAuthorised c publishRecovery d E v e) absent = tt
@@ -216,10 +200,7 @@ module SymbolicReplay (ownership : Key → Signing.Ownership) where
   open Symbolic ownership
   private module Provenance = Binding.Provenance ownership
 
-  historical-token-replay-excluded : ∀ {s first later final} (old : Spend s first)
-    (trace : Runs.Trace first later) (next : Spend later final) → SameIssuance old trace next →
-    RelevantRequestBinding (Spend.signingKey old) (Spend.request old) (Spend.signingKey next) (Spend.request next) →
-    token (Spend.signingKey old) (Spend.request old) ≢ token (Spend.signingKey next) (Spend.request next)
+  historical-token-replay-excluded : ∀ {s first} (old : Spend s first) → HistoricalTokenExclusion ownership old
   historical-token-replay-excluded old trace next same binding equality =
     historical-request-separated old trace next same
       (binding (cong Signatures.Token.key equality) (cong Signatures.Token.message equality))

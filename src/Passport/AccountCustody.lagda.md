@@ -1,9 +1,24 @@
+# Account custody
+
+The [abstract ledger](https://github.com/input-output-hk/arc-passport-formal-spec/blob/main/src/Passport/FinalizedLedger.agda)
+checks each transaction in order: fresh ID, whole-transaction authorization in
+the prestate, then sufficient funds. Each account–asset pair must cover all its
+outgoing transfers and fees before any incoming transfer is credited.
+Acceptance applies the transfers, collects the fee by asset and records the ID.
+Rejection changes nothing. These rules do not establish native finality.
+
+`receive` recomputes that decision. A matching adoption updates custody; a matching
+rejection is a step with no change. A mismatched report permits no step.
+The only other step answers `getBalance key` with the current balance of that
+account and asset, leaving the ledger unchanged.
+
+Next: [How the architecture exposes the balance](Passport.AccountCustodyArchitecture.html).
+
+```agda
 {-# OPTIONS --safe #-}
 
 open import Relation.Binary.Definitions using (DecidableEquality)
 
--- A finalized-event reporting machine, not a native Midnight execution model.
--- Both account and asset qualify every query; authorization is ledger-wide.
 module Passport.AccountCustody
   (Account Asset TxId : Set)
   (_≟Account_ : DecidableEquality Account)
@@ -16,7 +31,7 @@ open import Data.Nat.Base using (ℕ)
 open import Data.Product using (_,_; proj₁; proj₂)
 open import Data.Unit using (⊤)
 open import Relation.Binary.PropositionalEquality using (_≡_)
-open import Relation.Nullary.Decidable using (Dec; yes; no)
+open import Relation.Nullary.Decidable using (Dec)
 
 open import CategoricalCrypto.Channel.Core
 open import CategoricalCrypto.Channel.Selection
@@ -53,17 +68,15 @@ module Execution
   (authorized? : ∀ s t → Dec (Authorized s t)) where
 
   module Finalize = Ledger.Execution Authorized authorized?
-  open Finalize using (finalize; decideValid)
+  open Finalize using (finalize)
 
-  -- A mismatched claimed outcome is not a rejected ledger attempt: it is
-  -- refused at the event boundary, and cannot become a machine trace step.
   receive : State → ChainEvent → Maybe State
-  receive s (adopted t) with decideValid s t
-  ... | yes _ = just (apply s t)
-  ... | no _ = nothing
-  receive s (rejected t) with decideValid s t
-  ... | yes _ = nothing
-  ... | no _ = just s
+  receive s (adopted t) with finalize s t
+  ... | Ledger.accepted s′ = just s′
+  ... | Ledger.rejected _ = nothing
+  receive s (rejected t) with finalize s t
+  ... | Ledger.accepted _ = nothing
+  ... | Ledger.rejected s′ = just s′
 
   module MachineInterface (TBD : Channel) (SignRequest Signature LedgerWrite : Set) where
     open Channels SignRequest Signature public
@@ -85,10 +98,7 @@ module Execution
     answerOutput k n = codᵍ ↑ᵢ balanceIs k n
 
     data Step : MachineType domain codomain State where
-      adopt : ∀ {s t} → finalize s t ≡ Ledger.accepted (apply s t) →
-        Step s (chainInput (adopted t)) nothing (apply s t)
-      reject : ∀ {s t} → finalize s t ≡ Ledger.rejected s →
-        Step s (chainInput (rejected t)) nothing s
+      chain : ∀ {s e s′} → receive s e ≡ just s′ → Step s (chainInput e) nothing s′
       query : ∀ {s k} → Step s (queryInput k) (just (answerOutput k (report s k))) s
 
     accountCustody : Machine domain codomain
@@ -105,3 +115,4 @@ module Execution
     txValue : Key → Val (Machine.machine-channel accountCustody)
     txValue k i _ = bdryᵥ
       (0ᵥ ⊗ᵥ (0ᵥ ⊗ᵥ (chainᵥ k ⊗ᵥ 0ᵥ))) (0ᵥ ⊗ᵥ 0ᵥ) In i
+```

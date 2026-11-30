@@ -123,28 +123,28 @@ validated. The proof has no assumption about hashes, signatures or a primitive
 interpretation. A fixed layout is necessary: atom labels are restored by the
 decoder from the layout, not recovered from serialized tags.
 
-[`CommitmentLayouts`](../src/Conformance/CommitmentLayouts.agda) fixes the
-actual source Atom names, including address kinds and compound coin atoms:
+[`CommitmentLayouts`](../src/Conformance/CommitmentLayouts.agda) specifies the
+source Atom names, including address kinds and compound coin atoms:
 
 | Layout | Actual source preimage |
 | --- | --- |
 | `device c`, `bootstrap c` for all three curves | `FullAccountCrypto.entryAt`, `bootCommit`, including `keyAtoms` and `policyAtoms`. |
 | `grantIdentifier c` for all three curves | `FullAccountGrant.grantId`. |
-| `object`, `spent`, `presentCaller`, `relyingParty`, `scope` | Hash arguments of `FullAccountBody.objectCommit`, `spentCommit`, the **present** branch of `callerCommit`, `rpCommit`, and the **outer** `scopeDigest`. |
+| `object`, `spent`, `presentCaller`, `relyingParty`, `scope` | Hash arguments of `FullAccountBody.objectCommit`, `spentCommit`, the present branch of `callerCommit`, `rpCommit`, and the outer `scopeDigest`. |
 | `origin` | `FullAccountGrantSecurity.grantOriginPreimage`. |
 | `recoverySubmit` | `FullAccountSignatureBinding.submitPreimage`, the source submit challenge. |
 | `Challenges P.deviceChallengeLayout c op` | `FullAccountCrypto.challengeAt` with `FullAccountBody.operationAtoms`, using the existing source `Operation` enumeration: all 12 operations, all three curves. Includes recovery-session Fields/length/wrap, qualified coins, and issue-grant's nested scope digest. |
-| `Challenges P.grantChallengeLayout c op` | `challengeAt` with `FullAccountGrantSecurity.grantChallengeAtoms`: three withdrawal operations and all three curves, including id, issued-at, qualified coin and shielded change fields. |
+| `Challenges P.grantChallengeLayout c op` | `challengeAt` with `FullAccountGrant.grantChallengeAtoms`: three withdrawal operations and all three curves, including id, issued-at, qualified coin and shielded change fields. |
 
-The first `Bytes<32>` field may vary: the theorem assumes a fixed layout, not a
-particular domain literal or cross-layout separation. To turn an actual
-typed-preimage inequality into a byte-level witness, fix the curve/operation
-layout and supply `CanonicalAtoms` for both lists. Applying the witness to
-native hashing still requires source canonicality and native correspondence.
+The theorem fixes the layout. The first `Bytes<32>` field can take any canonical
+value, and the theorem gives no separation across layouts. To show that unequal
+typed preimages serialize to unequal bytes, fix the layout for the curve and
+operation and supply `CanonicalAtoms` for both lists. A native hash argument
+also needs source canonicality and correspondence with the native encoder.
 
 ### Serialization verification and changed-path smoke
 
-The checked property module passed the repository's locked command:
+The property module passed this check:
 
 ```sh
 flock /tmp/passport-properties-agda.lock timeout 1800 env LC_ALL=C.UTF-8 \
@@ -155,10 +155,10 @@ flock /tmp/passport-properties-agda.lock timeout 1800 env LC_ALL=C.UTF-8 \
 The four modules use `--safe --without-K`, with no postulates, termination
 escapes or unsolved holes.
 
-The native boundary probe passed all **66** rows. On the **36** digest vectors
-from that probe, SHA-256 of the octets emitted by compiled Agda
-`Conformance.CommitmentEncoding.encodeAtoms` matched both independent TS and
-pinned native digests. This compares digests, not the native SHA input buffer.
+The native boundary probe passed all 66 rows. For its 36 digest vectors,
+compiled Agda `Conformance.CommitmentEncoding.encodeAtoms` emitted bytes whose
+SHA-256 digests matched both the independent TypeScript and pinned native
+digests. The comparison did not inspect the native SHA input buffer.
 
 Coverage: U8/U32/U64/U128 zero, endian sample, high bit and maximum; Field
 0/258/F−1; both Booleans; all three device/bootstrap/grant-id arms; object maximum,
@@ -186,8 +186,8 @@ smoke module with the same `pagda check` command plus
 `-i /path/to/smoke --compile --compile-dir=/path/to/build --ghc-flag=-O0`
 after `--`. Run the comparison script with four arguments: the generated
 `CanonicalEncodingSmoke` executable, native evidence JSON, ordered input JSON,
-and output JSON. The exact finite smoke requires these external review artifacts
-and cannot be reproduced from Git alone. The checked proof modules are self-contained.
+and output JSON. Git contains the full proof modules, but reproducing this
+particular smoke run requires the external artifacts above.
 
 ## Application layouts
 
@@ -262,7 +262,7 @@ and `T(midnight:account:grant:auth:<arm>:<op>)` for the same three arms and thre
 withdrawal operations. Their typed construction is in
 [`challengeAt`](../src/Conformance/FullAccountCrypto.agda),
 [`operationAtoms`](../src/Conformance/FullAccountBody.agda) and
-[`grantChallengeAtoms`](../src/Conformance/FullAccountGrantSecurity.agda).
+[`grantChallengeAtoms`](../src/Conformance/FullAccountGrant.agda).
 
 JubJub challenges contain domain32, account32, signature R64, key64, operation
 fields, authorization/grant nonce8, grindNonce8. k256/p256 omit R and grindNonce,
@@ -285,7 +285,7 @@ successor at postEpoch/counter 0. [Pinned finalisation](https://github.com/midni
 requires a pending recovery, an elapsed veto window and a live pending recovery
 key. It increments `device_epoch`, clears the device set and inserts only the
 recorded `pending_entry`. The [historical stamped-map repair](conformance-recovery.md#concrete-repair-boundary)
-instead retains old entries and gates membership by insertion epoch.
+keeps old entries and checks membership against their insertion epoch.
 
 Recovery session operation fields are new recovery key64, session nonce32,
 phi1–phi4 (four 32-byte Fields), phiLen1 and wrap64. Every slot is hashed, including
@@ -417,7 +417,7 @@ The source hashes are `ef1e3d6eb873e91e205c12e07f33cda744d228470dd43a4794cb37844
 `afdc3aaa5bb426329122427ed65876bd820fc5bb452c02cb4eb48a7b97ed5697`.
 
 Reproduce while the retained artifacts and pinned installation are available:
-first copy the retained probe to `/tmp/passport-commitment-boundaries.mts`, then run:
+copy the retained probe to `/tmp/passport-commitment-boundaries.mts` and run:
 
 ```sh
 FORMAL_AUDIT_ROOT=/path/to/formal-checkout \
@@ -429,9 +429,9 @@ FULL_IMPL_DIR=/path/to/pinned/passport/contract \
 The compiler executable directory defaults to the pin-file path; if relocated,
 set `FULL_COMPACT_DIR` to the matching binaries. The external probe imports the
 formal checkout's existing harness/independent encoder and selects its loaded
-implementation via the existing environment controls. The exact run cannot be
-reproduced from Git alone without the external executable and output; the
-tables and pinned recipes are a test specification, not replacement evidence.
+implementation via the existing environment controls. Reproducing the exact run
+requires the external executable and output in addition to the test
+specification in the tables and pinned recipes.
 
 Existing [`independent-hash.test.ts`](../conformance/harness/independent-hash.test.ts)
 has one published k256 device vector plus U64-overflow, field-modulus and short

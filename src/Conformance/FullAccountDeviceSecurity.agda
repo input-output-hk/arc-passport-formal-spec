@@ -16,26 +16,15 @@ open import Conformance.FullAccount using (module AccountSemantics)
 open import Conformance.FullAccountBody P
 open import Conformance.FullAccountCrypto P
 open import Conformance.FullAccountExecution using (Run)
-open import Data.Bool.Base using (Bool; true; false; if_then_else_)
-open import Data.List.Base using (List; []; _∷_; take; drop; length)
+open import Data.Bool.Base using (true; false; if_then_else_)
+open import Data.List.Base using (List; []; _∷_)
 open import Data.Maybe.Base using (just)
 open import Data.Nat.Base using (ℕ; suc; _<ᵇ_; _^_)
 open import Data.String.Base using (String)
 open import Data.Unit.Base using (tt)
 open import Relation.Binary.PropositionalEquality using (_≡_; _≢_)
 
-open AccountSemantics P using (operationSchema; parseAuth; callerEntryAfter)
-
-------------------------------------------------------------------------
--- deviceCall's own decoding of its call
-
--- The operation arguments, the authentication suffix and the held-coin input
--- exactly as deviceCall's let-bindings and first step compute them.
-deviceArguments : Operation → List Value → List Value
-deviceArguments op xs = take (length (operationSchema op)) xs
-
-deviceAuth : Curve → Operation → List Value → Auth
-deviceAuth c op xs = parseAuth c (drop (length (operationSchema op)) xs)
+open AccountSemantics P using (deviceArguments; deviceAuth; callerEntryAfter)
 
 deviceCoin : Operation → Context → Value
 deviceCoin op ctx = if shielded op then heldCoin ctx else none
