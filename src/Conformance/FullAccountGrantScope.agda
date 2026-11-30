@@ -9,25 +9,18 @@ open import Conformance.FullAccountTypes
 
 module Conformance.FullAccountGrantScope (P : Primitives) where
 
-import Conformance.FullAccount as Account
 open import Conformance.FullAccountBody P
 open import Conformance.FullAccountExecution
 open import Conformance.FullAccountGrant P
 open import Conformance.FullAccountGrantSecurity P
 open import Conformance.FullAccountLayouts
 open import Data.Bool.Base hiding (_≤_)
-open import Data.List.Base using (List; []; _∷_; drop)
+open import Data.List.Base using (List; []; _∷_)
 open import Data.Nat.Base hiding (equal)
 open import Data.Product.Base
 open import Data.Sum.Base
 open import Data.Unit.Base
 open import Relation.Binary.PropositionalEquality
-
--- The runtime ABI splits operation arguments from the grant opening; the
--- shielded twins additionally carry the change entry and encryption key.
-runtimeGrantAuth : Curve → Operation → List Value → GrantAuth
-runtimeGrantAuth c withdrawUnshielded xs = Account.AccountSemantics.parseGrant P c (drop 3 xs) none none
-runtimeGrantAuth c op xs = Account.AccountSemantics.parseGrant P c (drop 5 xs) (get 3 xs) (get 4 xs)
 
 data CallerPolicy : Set where
   unrestricted : CallerPolicy

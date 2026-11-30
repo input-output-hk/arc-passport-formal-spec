@@ -137,19 +137,12 @@ private
   ...       | false = ⊥-elim (rejected≠accepted execution)
   ...       | true = execution
 
-  execute-grant-run : ∀ c op ctx xs → Withdrawal op → ∀ {s v t es} →
-    Runtime.execute (Runtime.grant c op) ctx xs s ≡ accepted v t es →
-    grantCall c op ctx (runtimeGrantAuth c op xs) (take 3 xs) s ≡ accepted v t es
-  execute-grant-run c .withdrawUnshielded ctx xs unshieldedWithdrawal execution = execution
-  execute-grant-run c .withdrawShielded ctx xs shieldedWithdrawal execution = execution
-  execute-grant-run c .withdrawToContract ctx xs contractWithdrawal execution = execution
-
 runtime-grant-scope : ∀ c op ctx xs → Withdrawal op → ∀ {s v t es p} →
   Runtime.checked (Runtime.grant c op) ctx xs s ≡ accepted v t es →
-  IntendedGrant c ctx (runtimeGrantAuth c op xs) s p →
-  RelevantOpeningsAgree op ctx (runtimeGrantAuth c op xs) (take 3 xs) p →
-  GrantCallEvidence c op ctx (runtimeGrantAuth c op xs) (take 3 xs) s ×
-  SemanticScope op ctx (runtimeGrantAuth c op xs) (take 3 xs) p
+  IntendedGrant c ctx (Runtime.parseGrantAuth c op xs) s p →
+  RelevantOpeningsAgree op ctx (Runtime.parseGrantAuth c op xs) (take 3 xs) p →
+  GrantCallEvidence c op ctx (Runtime.parseGrantAuth c op xs) (take 3 xs) s ×
+  SemanticScope op ctx (Runtime.parseGrantAuth c op xs) (take 3 xs) p
 runtime-grant-scope c op ctx xs withdrawal execution =
-  accepted-grant-scope c op ctx (runtimeGrantAuth c op xs) (take 3 xs)
-    (execute-grant-run c op ctx xs withdrawal (checked-grant-run c op ctx xs execution))
+  accepted-grant-scope c op ctx (Runtime.parseGrantAuth c op xs) (take 3 xs)
+    (checked-grant-run c op ctx xs execution)

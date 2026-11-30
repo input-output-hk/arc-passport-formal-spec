@@ -17,6 +17,7 @@ open import Data.Maybe.Properties using (just-injective)
 open import Data.Nat.Base using (ℕ; zero; suc; _<ᵇ_; _∸_)
 open import Data.Product.Base using (_,_; proj₁; proj₂)
 open import Data.Sum.Base using (inj₁; inj₂)
+open import Passport.AccountOccurrence P address
 open import Passport.DeviceRemoval P address
 open import Passport.RevocationExclusion P address
 import Passport.RevocationExclusionProof as HistoryProof

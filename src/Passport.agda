@@ -31,6 +31,7 @@ import Conformance.FullAccountProperties
 import Midnight.ContractDSL.Lifecycle
 import Midnight.ContractDSL.LifecycleProperties
 import Passport.AccountLifecycle
+import Passport.AccountOccurrence
 
 -- Symbolic signing knowledge and its interleaving with contract execution.
 -- Approval is an abstract trusted input; message provenance is not a proof of

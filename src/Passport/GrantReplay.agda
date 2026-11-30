@@ -19,7 +19,8 @@ open import Data.Maybe.Base using (Maybe; just; nothing)
 open import Data.Nat.Base using (ℕ)
 open import Data.Product.Base using (_×_)
 open import Passport.GrantEffects P using (Issuance; issuanceOf)
-open import Passport.GrantSpending P using (parseGrantAuth)
+open import Passport.AccountOccurrence P address
+open Runtime using (parseGrantAuth)
 open import Passport.RevocationExclusion P address
 open import Relation.Binary.PropositionalEquality using (_≡_)
 

@@ -4,7 +4,7 @@ open import Conformance.FullAccountTypes using (Primitives; Value)
 
 -- Source-history exclusion for ordinary remove_device, at the literal-entry
 -- boundary. Start with DeviceRemoval.Removal (guards and effect), then
--- RevocationExclusion.CommittedOccurrence / Resolved / IntroducedIn (history).
+-- AccountOccurrence (committed calls) and RevocationExclusion.IntroducedIn.
 -- Proofs: DeviceRemovalProof; source: FullAccountBody.body removeDevice and
 -- FullAccount.AccountSemantics.callerEntryAfter / deviceCall.
 -- No digest injectivity, signature security, or absence conclusion is assumed.
@@ -20,6 +20,7 @@ open import Conformance.FullAccountCrypto P using (entryAt; counter)
 open import Conformance.FullAccountExecution using (Run)
 open import Data.Bool.Base using (true; false)
 open import Data.Empty using (⊥)
+open import Passport.AccountOccurrence P address
 open import Passport.DeviceRemoval P address
 import Passport.DeviceRemovalProof as Implementation
 open import Passport.RevocationExclusion P address

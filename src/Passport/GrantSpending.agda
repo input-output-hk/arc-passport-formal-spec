@@ -22,7 +22,7 @@ open import Conformance.FullAccountGrant P
 open import Conformance.FullAccountGrantSecurity P
 open import Conformance.FullAccountLayouts
 open import Data.Bool.Base using (true; false; if_then_else_)
-open import Data.List.Base using (List; []; _∷_; _++_; take; drop; length)
+open import Data.List.Base using (List; []; _∷_; _++_; take; length)
 open import Data.List.Relation.Unary.All using (All)
 open import Data.Maybe.Base using (Maybe; just; nothing; fromMaybe)
 open import Data.Nat.Base hiding (equal)
@@ -94,12 +94,7 @@ evolve closeAll (book current completed) = book [] (current ++ completed)
 evolve noCharge b = b
 
 open Model.AccountSemantics P using (Entrypoint; construct; activation; device; grant;
-  depositPublic; depositPrivate; submitRecovery; finaliseRecovery; parseGrant)
-
--- Same source argument split as AccountSecurity.grantAuthorisation.
-parseGrantAuth : Curve → Operation → List Value → GrantAuth
-parseGrantAuth c withdrawUnshielded xs = parseGrant c (drop 3 xs) none none
-parseGrantAuth c _ xs = parseGrant c (drop 5 xs) (get 3 xs) (get 4 xs)
+  depositPublic; depositPrivate; submitRecovery; finaliseRecovery; parseGrantAuth)
 
 observeBody : Operation → List Value → State → AccountingAction
 observeBody issueGrant xs after = issueEpisode

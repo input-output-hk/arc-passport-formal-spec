@@ -11,7 +11,7 @@ open import Conformance.FullAccountBody P using (removeDevice)
 open import Conformance.FullAccountDeviceSecurity P
 open import Data.Bool.Base using (true; false)
 open import Data.Nat.Base using (_<ᵇ_; _∸_)
-open import Passport.RevocationExclusion P address
+open import Passport.AccountOccurrence P address
 open import Relation.Binary.PropositionalEquality using (_≡_)
 
 removedEntry : ∀ {s t} → CommittedOccurrence s t → Value

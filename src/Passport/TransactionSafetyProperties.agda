@@ -30,7 +30,7 @@ open import Data.Product.Base using (_,_)
 import Passport.AccountSecurity P address ownership as Security
 open import Passport.GrantSpending P
 open Histories address
-open import Passport.RevocationExclusion P address hiding (module Runs)
+open import Passport.AccountOccurrence P address
 open import Passport.TransactionSafety P address ownership
 import Passport.TransactionSafetyProof P address ownership as Proof
 

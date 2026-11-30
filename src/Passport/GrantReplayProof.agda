@@ -26,10 +26,10 @@ open import Data.Unit.Base using (tt)
 import Midnight.ContractDSL.SymbolicSigning as Signing
 import Passport.Account as Account
 open import Passport.AccountLifecycle P hiding (run)
+open import Passport.AccountOccurrence P address
 open import Passport.GrantEffects P
 import Passport.GrantEffectsProof P as EP
 open import Passport.GrantReplay P address
-open import Passport.GrantSpending P using (parseGrantAuth)
 open import Passport.RevocationExclusion P address
 import Passport.RevocationExclusionProof P address as H
 open import Relation.Binary.Construct.Closure.ReflexiveTransitive using (ε; _◅_)
@@ -50,13 +50,9 @@ private
   accepted-spend event (deviceAuthorised _ _ d _ _ _) resolved with trans (sym (S.Dispatched.resolved d)) resolved
   ... | ()
   accepted-spend event (grantAuthorised c op d w final _ _) resolved
-    with trans (sym (S.Dispatched.resolved d)) resolved | w
-  ... | refl | unshieldedWithdrawal = record
-    { curve = c ; operation = withdrawUnshielded ; event = event ; resolved = resolved ; finalState = final }
-  ... | refl | shieldedWithdrawal = record
-    { curve = c ; operation = withdrawShielded ; event = event ; resolved = resolved ; finalState = final }
-  ... | refl | contractWithdrawal = record
-    { curve = c ; operation = withdrawToContract ; event = event ; resolved = resolved ; finalState = final }
+    with trans (sym (S.Dispatched.resolved d)) resolved
+  ... | refl = record
+    { curve = c ; operation = op ; event = event ; resolved = resolved ; finalState = final }
   accepted-spend event (depositedUnshielded d) resolved with trans (sym (S.Dispatched.resolved d)) resolved
   ... | ()
   accepted-spend event (depositedShielded d) resolved with trans (sym (S.Dispatched.resolved d)) resolved
