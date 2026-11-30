@@ -95,5 +95,5 @@ ledger checks; the temporary IO runner and build outputs are not part of the
 specification.
 
 This execution exercises custody event admission and reporting, not a running
-deployment of the eight surrounding architecture components. The whole-architecture
+deployment of the seven surrounding architecture components. The whole-architecture
 claim is the parameterized theorem, conditional on the stated relay laws.
