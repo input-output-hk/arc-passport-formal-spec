@@ -14,13 +14,15 @@
 --
 ------------------------------------------------------------------------
 
+{-# OPTIONS --safe #-}
+
 module Midnight.Passport.Compiler where
 
-open import Data.String as S using (String)
-open import Data.List   as L using (List; []; _∷_; _++_; map; length; take; drop; reverse; foldr)
-open import Data.Nat    as ℕ using (ℕ; zero; suc)
-open import Data.Product using (_×_; _,_)
-open import Function     using (case_of_)
+open import Data.String   as S using (String)
+open import Data.List     as L using (List; []; _∷_; _++_; map; length; take; drop; reverse; foldr)
+open import Data.Nat      as ℕ using (ℕ; zero; suc)
+open import Data.Nat.Show      using () renaming (show to showNat)
+open import Data.Product       using (_×_; _,_)
 
 open import Midnight.Passport.FMTerm
 
@@ -29,37 +31,8 @@ _⟨++⟩_ : String → String → String
 _⟨++⟩_ = S._++_
 
 ------------------------------------------------------------------------
--- 0.  String / number utilities
+-- 0.  String utilities
 ------------------------------------------------------------------------
-
-private
-  digitChar : ℕ → String
-  digitChar 0 = "0"
-  digitChar 1 = "1"
-  digitChar 2 = "2"
-  digitChar 3 = "3"
-  digitChar 4 = "4"
-  digitChar 5 = "5"
-  digitChar 6 = "6"
-  digitChar 7 = "7"
-  digitChar 8 = "8"
-  digitChar _ = "9"
-
-  {-# TERMINATING #-}
-  digitsLSF : ℕ → List ℕ
-  digitsLSF zero    = 0 ∷ []
-  digitsLSF (suc m) =
-    let n = suc m
-        q = n ℕ./ 10
-        r = n ℕ.% 10
-    in  r ∷ (case q of λ { zero → [] ; _ → digitsLSF q })
-
-  revJoin : List ℕ → String → String
-  revJoin []       acc = acc
-  revJoin (d ∷ ds) acc = revJoin ds (digitChar d ⟨++⟩ acc)
-
-showNat : ℕ → String
-showNat n = revJoin (digitsLSF n) ""
 
 quoted : String → String
 quoted s = "\"" ⟨++⟩ s ⟨++⟩ "\""
