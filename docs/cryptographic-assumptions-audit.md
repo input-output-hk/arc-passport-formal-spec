@@ -19,8 +19,7 @@ no reduction establishing that hardness is present in these proofs.
 Formal scope: `0b0e72c6995c21f997c86adfc9e9a3477fedf1e4`, the signing,
 account-security, grant-scope/spending/replay and device-replay modules linked
 below. Native scope: [Passport `fc19e471536febb2133f20e817847251622dcdf5`][native],
-Compact runtime 0.20.0. No theorem, implementation, cryptographic model,
-classification, or exception is changed by this audit.
+Compact runtime 0.20.0.
 
 ## Assumption inventory
 
@@ -167,9 +166,8 @@ witnesses without relying on random signer output. The generated account JS
 SHA-256 was `afdc3aaa5bb426329122427ed65876bd820fc5bb452c02cb4eb48a7b97ed5697`;
 `account.compact` was
 `ef1e3d6eb873e91e205c12e07f33cda744d228470dd43a4794cb3784447fd6ae`.
-The probe called existing generated private digest-verifier helpers to isolate
-primitive claims; it did not modify generated code. No Agda source changed and
-no Agda check was run for this documentation-only audit.
+The probe isolated primitive checks using unmodified generated private
+digest-verifier helpers.
 
 ## Safe current position and decisions needed
 

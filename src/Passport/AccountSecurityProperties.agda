@@ -4,19 +4,12 @@ open import Conformance.FullAccountTypes using (Primitives; Value)
 open import Midnight.ContractDSL.SymbolicSigning using (Ownership)
 import Conformance.FullAccountSignatureBinding as SignatureBinding
 
--- Each request computation below uses just one entrypoint's guard evidence.
--- Obtain that evidence from FullAccountDeviceSecurityProperties.device-call-evidence,
--- FullAccountGrantSecurityProperties.grant-call-evidence, or
--- FullAccountRecoverySecurityProperties.submit-evidence respectively.
--- FullAccountSignatureBindingProperties.authorisation-message supplies Encodes
--- from device/grant challenge and verification evidence. Its recovery-message
--- supplies Encodes for both submission keys using the submission's tag/hash runs.
--- AccountRequestDispatchProperties connects these source builders to the actual
--- dispatcher's signedRequests and requiredTokens. Its dispatched-available feeds
--- request-views at AccountSecurity.Histories.signingHistory h, using the joint
--- invocation's token premise. Agreement is trace-scoped, not digest injectivity;
--- approval is a trusted input, not human consent. Full concrete certifications
--- remain in AccountSecurityProof.accepted-call[-provenance/-requests].
+-- Guard evidence: FullAccountDeviceSecurityProperties.device-call-evidence,
+-- FullAccountGrantSecurityProperties.grant-call-evidence, and
+-- FullAccountRecoverySecurityProperties.submit-evidence. FullAccountSignatureBindingProperties
+-- supplies the matching Encodes witnesses via authorisation-message or recovery-message.
+-- For the link to a committed call, see AccountRequestDispatchProperties.
+-- Agreement is trace-scoped, not digest injectivity; approval is an input, not human consent.
 module Passport.AccountSecurityProperties (P : Primitives) (address : Value)
   (ownership : SignatureBinding.Key P → Ownership) where
 

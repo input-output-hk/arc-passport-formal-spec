@@ -286,10 +286,9 @@ exchange.
 The pinned Compact code defines the
 [shared recovery bodies and JubJub/k256 entrypoints](https://github.com/midnightntwrk/passport/blob/fc19e471536febb2133f20e817847251622dcdf5/contract/contracts/account.compact#L2681-L2924)
 and the [P-256 publication and cancellation entrypoints](https://github.com/midnightntwrk/passport/blob/fc19e471536febb2133f20e817847251622dcdf5/contract/contracts/account-p256.compact#L254-L266).
-In the `Passport` reader entry point, follow `Passport.Account` for the local
-source transitions, `Conformance.FullAccountRecoverySecurityProperties` for
-the guard and state-change facts, and `Passport.AccountRecoveryOccurrenceProperties`
-for the accepted submission behind a finalisation.
+[`Passport.Account`](https://github.com/input-output-hk/arc-passport-formal-spec/blob/main/src/Passport/Account.agda) defines the local transitions.
+For their guards and state changes, see [`FullAccountRecoverySecurityProperties`](https://github.com/input-output-hk/arc-passport-formal-spec/blob/main/src/Conformance/FullAccountRecoverySecurityProperties.agda);
+for the actual submission behind a finalisation, see [`AccountRecoveryOccurrenceProperties`](https://github.com/input-output-hk/arc-passport-formal-spec/blob/main/src/Passport/AccountRecoveryOccurrenceProperties.agda).
 
 These are local contract results, not authenticated ledger publication or
 reads, a model of BUSS cryptography or guardian transport, a proof of quorum

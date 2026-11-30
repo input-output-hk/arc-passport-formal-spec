@@ -4,7 +4,7 @@
 -- deliberately smaller recovery abstraction; its theorem statements are not
 -- assertions about the additional bootstrap, grant, inbox, or native effects.
 -- Conformance.FullAccount supplies dispatch; its Body, Grant and Crypto modules
--- define the circuit semantics (see the definition route in Passport.agda).
+-- define the circuit semantics.
 module Passport.Account where
 
 open import Conformance.FullAccount using (dispatch)

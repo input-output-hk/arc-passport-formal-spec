@@ -2,11 +2,8 @@
 
 open import Conformance.FullAccountTypes
 
--- Grants-map effects of successful source evaluation. GrantEffect distinguishes
--- preservation, issuance, revocation, recovery clearing and withdrawal settlement.
--- Its source state for issuance/revocation is the intermediate state at the
--- mutation: other cells may already have changed, but its grants cell equals
--- the original before state's. Thus the mutation still describes that map.
+-- Issuance and revocation may change other cells before mutating the grants
+-- map. At the mutation point that map still equals the original map.
 module Passport.GrantEffects (P : Primitives) where
 
 import Conformance.FullAccount as Model
@@ -75,9 +72,8 @@ record SpendMutation (c : Curve) (op : Operation) (ctx : Context) (ga : GrantAut
   field installed : cell "grants" after ≡ tuple
           (insertMap (GrantCallEvidence.identifier evidence) settledValue (fields (cell "grants" before)))
 
--- kept covers paths with no grants mutation; cleared covers recovery finalisation,
--- which invalidates all grants. RuntimeEntrypoint below restricts this summary
--- to public dispatch arms, excluding constructor and internal-only grant arms.
+-- Revoke-all clears the grants map. Recovery finalisation keeps the map but
+-- advances the epoch, so entries from the old epoch are no longer live.
 data GrantEffect (before after : State) : Set where
   kept : cell "grants" after ≡ cell "grants" before → GrantEffect before after
   grantIssued : ∀ xs source → cell "grants" source ≡ cell "grants" before →

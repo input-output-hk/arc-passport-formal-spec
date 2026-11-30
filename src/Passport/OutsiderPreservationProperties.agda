@@ -2,14 +2,9 @@
 
 open import Conformance.FullAccountTypes using (Primitives; Value)
 
--- Permissionless deposits and refused attempts preserve structural authority
--- and selected stored recovery resources along actual deployment-rooted local
--- histories. This does not promise availability: deposits spend the finite round
--- budget and shielded deposits spend inbox capacity; refusal rollback does not
--- refund real transaction costs. Environment time can expire grants, proving
--- access may be missing, and native assets may fail admission. Successful
--- activation and recovery finalisation are legitimate authority changes, not
--- attacks covered by this class. No cryptographic laws or caller-honesty premise.
+-- Permissionless deposits and refusals preserve authority, not availability:
+-- each successful deposit consumes a round, and shielded deposits use inbox capacity.
+-- Successful activation and recovery finalisation change authority and are outside this trace class.
 module Passport.OutsiderPreservationProperties (P : Primitives) (address : Value) where
 
 open import Conformance.FullAccountTypes

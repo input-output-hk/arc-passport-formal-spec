@@ -2,68 +2,47 @@
 
 ## Status and objective
 
-The intended shared account-recovery contract is
-[`Passport.AccountRecovery.contract`](../src/Passport/AccountRecovery.agda),
-using the [contract specification DSL](contract-specification-dsl.md).
-Its `Chain` instantiates the DSL's generic
-[`Contract.Admissions`](../src/Midnight/ContractDSL/Contract.agda) traces;
-these unrestricted executions underlie the device-authority and recovery-execution theorems.
-All are checked under `--safe --without-K`; start at `src/Passport.agda`.
-The historical source attack, concrete stamped-map repair, exercised gate, and
-implementation assurance limits are recorded in
-[recovery assurance](conformance-recovery.md).
+[`Passport.AccountRecovery.contract`](../src/Passport/AccountRecovery.agda)
+is the intended authority-replacement contract for the recovery slice. Its
+`Chain` instantiates [`Contract.Admissions`](../src/Midnight/ContractDSL/Contract.agda)
+from the [contract specification DSL](contract-specification-dsl.md). The
+unrestricted traces allow arbitrary submission times, ordering, certificate
+build views, and both accepted and rejected steps, without a wallet premise.
+The theorems are checked under `--safe --without-K`; start at
+[`Passport.lagda.md`](../src/Passport.lagda.md).
 
-The experiment compares an implementation-shaped account program with an intended
-authority-replacement specification. It must support both legitimate recovery
-and adversarial interleavings. A model that simply assumes that incrementing an
-epoch revokes every old device would hide the principal counterexample target.
-
-This develops the **device-authority subset** of
-[P5′](security-properties.md#p5--recovery-driven-authority-replacement).
-It does not establish the entire concrete Passport property: authentication
-intent, concrete-model refinement, grant authority, resource replacement, and
-deployment remain separate obligations.
+The same assembly exposes `assemble sourceShaped` as the historical comparator:
+it retains device entries when it increments the epoch, while `contract` selects
+corrected finalisation, which replaces the set. Epoch increment alone does not
+revoke a planted future-epoch entry. This addresses the **device-authority subset** of
+[P5′](security-properties.md#p5--recovery-driven-authority-replacement), not
+authentication intent, concrete-model refinement, grant authority, resource
+replacement, or deployment. The [recovery assurance page](conformance-recovery.md)
+distinguishes checked proofs, simulator evidence, and the separate pinned
+full-account model.
 
 ### Reference versions and evidence
 
-The original plan inspected categorical-crypto's `protocol-rewrite` reference
-`579b54e72d453fd6287f05f90a32b933b8474390`. Historical gate evidence used
-`protocol-rewrite-437dca12`. The rebase onto `main` retains its
-`protocol-rewrite-f280e04f` dependency in `pagda.nix`; historical gate locks
-do not certify this updated source or dependency snapshot.
-
-The source-review reference is Passport `main` commit
-`d3152081c35bb151d8fbf4fdfced0e23afa256a2`, inspected on 2026-10-14:
+The manual source-review pin is Passport
+`d3152081c35bb151d8fbf4fdfced0e23afa256a2`:
 
 - [Device authentication](https://github.com/midnightntwrk/passport/blob/d3152081c35bb151d8fbf4fdfced0e23afa256a2/contract/contracts/account.compact#L839-L915).
 - [Device enrolment and future-epoch commentary](https://github.com/midnightntwrk/passport/blob/d3152081c35bb151d8fbf4fdfced0e23afa256a2/contract/contracts/account.compact#L1273-L1353).
 - [Recovery-session publication](https://github.com/midnightntwrk/passport/blob/d3152081c35bb151d8fbf4fdfced0e23afa256a2/contract/contracts/account.compact#L2689-L2780).
 - [Recovery submission, cancellation, and finalisation](https://github.com/midnightntwrk/passport/blob/d3152081c35bb151d8fbf4fdfced0e23afa256a2/contract/contracts/account.compact#L2796-L2920).
 
-The `account.compact` diff from the previous reference
-`5d12798321d3daba37b1da90162ee1468daf38a6` leaves these circuit bodies and
-their existing authentication/challenge helpers unchanged. Other changes add
-P-256/WebAuthn support and caller-bound grants, including `spec_version = 3`;
-this review does not extend the model to those features. This is a source-review
-pin update, not an execution against the new revision. Historical conformance
-runs and their implementation checkout remain pinned as recorded in the
-[conformance report](conformance-recovery.md).
-
-The sibling checkout inspected during planning was at `68bbde28`, which has no
-recovery circuit. It is not the recovery implementation reference. Pin the
-reference used for manual correspondence review rather than inferring behaviour
-from whichever revision happens to be checked out.
-
-The future-epoch counterexample below was subsequently executed against the
-historical Compact reference, not merely a symbolic projection. The current package
-adds a concrete repair and corrected-model trace proofs. See the
-[conformance report](conformance-recovery.md) for the distinct evidence levels.
+These circuit bodies and their authentication/challenge helpers agree with
+the earlier execution pin `5d12798321d3daba37b1da90162ee1468daf38a6`;
+the review is not an execution at `d3152081` and does not extend the slice to
+P-256/WebAuthn or caller-bound grants. See the
+[simulator setup](conformance-recovery.md#reproduce-simulator-comparisons) for
+the distinct execution and repair inputs.
 
 ## Scope and architecture boundary
 
-Model one account after bootstrap, at the account custody contract's authority
-boundary. The account identifier remains explicit so cross-account binding can
-be stated even though the main experiment involves one account.
+The model covers one account after bootstrap, at the account custody contract's
+authority boundary. The signature challenge domain is explicit; it is separate
+from the logical account identity used in admission.
 
 The supplied initial ledger is an arbitrary represented `AccountLedger.State`.
 The model does not construct bootstrap or impose a global state-validity or
@@ -79,24 +58,22 @@ build-error/time-refusal distinction have explicit
 [correspondence limits](conformance-recovery.md#ledger-primitive-boundary).
 These are not hidden global state assumptions.
 
-Include recovery submission, cancellation, finalisation, recovery-session
-publication, device enrolment/removal, and ordinary device-authorised operations
-that interfere with nonce or credential state. Ordinary encryption-key rotation
-must not require recovery; its relevant authority effects belong to the ordinary
-operation model.
+This is the recovery-relevant slice of the account, not a separate deployed
+contract. It includes recovery submission, cancellation, finalisation,
+recovery-session publication, device enrolment/removal, and representative
+ordinary device-authorised operations that interfere with nonce or credential
+state. Ordinary encryption-key rotation does not require recovery.
 
-Do not initially model guardian reconstruction, contact discovery, human consent,
-prover privacy, asset accounting, fee availability, or wallet synchronisation.
-Scoped grants are outside the first device-authority claim; that claim must not
-be presented as exclusion of every possible account-spending authority. Extending
-it to grants requires modelling their epoch and lifecycle rules.
+Guardian reconstruction, contact discovery, human consent, prover privacy,
+native asset settlement, fee availability, and wallet synchronisation are
+outside this slice. The device-authority claim does not exclude scoped grants
+or every other account-spending authority.
 
-Use the DSL's transactional semantics. Program execution proposes effects; the
-blockchain protocol validates and commits the modelled account effects in one
-selected atomic segment, with no checkpoint crossing those effects. This is not
-a claim that Midnight rolls back fees or other guaranteed/successful segments.
-The surrounding protocol admits adversarial transaction construction and
-scheduling, not just calls from an honest client interpreter.
+Program evaluation proposes effects. Admission validates and commits the
+modelled account effects in one atomic segment, with no checkpoint crossing
+those effects. This is not a claim that Midnight rolls back fees or other
+guaranteed/successful segments. The model allows adversarial transaction
+construction and scheduling, not just calls from an honest wallet.
 
 ## Threat model and assumptions
 
@@ -108,21 +85,23 @@ The adversary may:
 - Construct its own transactions, replay requests, and use fresh signatures.
 - Choose transaction ordering and submit permissionless finalisation.
 
-For the authority-exclusion experiment, the legitimate recovery authority and
-successor device key remain uncompromised. The checked exclusion theorems assume
-[`TracePolicy`](../src/Conformance/RecoveryAuthorityDefinitions.agda) on the
-subsequent trace: the certified input of every step, rejected ones
-included, satisfies `InputPolicy`. All enrolment entries exclude compromised-key
-encodings at every epoch/counter, regardless of which device authorised enrolment;
-all recovery submissions select uncompromised successors. This is a theorem
-hypothesis, not a contract-admission rule. Compromise of the old device is allowed:
-excluding it is the point of recovery.
+For authority exclusion, the legitimate recovery authority and successor device
+key remain uncompromised; the old device may be compromised. The theorems fix a
+`Compromised` key set and assume key-entry separation: equal `deviceEntry`
+encodings in the challenge domain imply equal keys, even across different epochs
+and counters. This is not a proof of collision freedom.
 
-Initial cryptographic interpretation uses ideal authentication with explicit key
-ownership/compromise and authorisation semantics. A verifying signature alone is
-not defined to mean human consent. Public keys must satisfy the required validity
-conditions; weak-key behaviour must not disappear behind an unqualified signature
-assumption.
+[`TracePolicy`](../src/Conformance/RecoveryAuthorityDefinitions.agda) requires
+`TransactionPolicy` at every step of the subsequent trace, **including rejected
+steps**: the certified input must satisfy `InputPolicy`. Every opaque enrolment
+entry must exclude compromised-key encodings at every epoch and counter,
+regardless of who authorised it, and every recovery submission must select an
+uncompromised successor device. Admission does not enforce this hypothesis.
+
+The model exposes signature equations and the stated key-validity guards, not
+an authentication-intent or human-consent theorem. Interpreting these checks
+as authentication requires a concrete cryptographic interpretation, including
+the key-validity and ownership assumptions.
 
 The chain supplies authenticated account identity and time, atomic finalised
 account-effects segments, and the stated operation-specific admission/conflict
@@ -140,11 +119,11 @@ the on-chain model cannot certify an off-chain guardian conversation.
 
 ## State and representations
 
-| State | Role |
+| Component | Role |
 |---|---|
-| Account identifier | Bind credentials and authorisations to the account |
+| Challenge domain | Bind credentials and authorisations to the account address |
 | Device epoch | Select the active credential generation |
-| Device-entry set | Preserve actual membership, including dormant future-epoch entries |
+| Device-entry set | Membership, including dormant entries in the source-shaped variant; replaced by a successor singleton in the corrected variant |
 | Device count | Represent lifecycle guards, not a proof of usable authority |
 | Authorisation nonce | Bind fresh operations and recovery submissions |
 | Recovery public key | Identify the current submission authority |
@@ -152,21 +131,12 @@ the on-chain model cannot certify an off-chain guardian conversation.
 | Recovery-publication status | Represent invalidation of the published recovery material |
 | Veto-window parameter | Determine the delay from the signed upper time bound |
 
-The chain resource supplies time; it is not an arbitrary client-controlled field
-in account state. Round counters and other implementation fields may be projected
-away only with an explicit account of their relevance to admission and
-observations. They must not be omitted if the selected chain interpretation uses
-them to validate a transaction.
+Chain time is a parameter of admission, not an account-state field.
+Round counters are retained because the operations read and update them.
 
-For initial reasoning, entry derivation may use symbolic commitments whose
-preimages include account, scheme, key, epoch, and use counter. The account's
-enrolment program must nevertheless treat an entry as opaque: it must not inspect
-or constrain a preimage that the actual circuit cannot inspect. Symbolic
-collision-freedom is an idealisation to record, not a cryptographic theorem.
-
-Keep scheme distinctions where they affect binding or validation. A shared
-abstract authentication operation is acceptable only if the correspondence review
-identifies the obligations for each concrete arm.
+The slice's jubjub entry primitive derives a commitment from the challenge
+domain, key, epoch, and use counter. Enrolment takes the entry as opaque, like
+the circuit: it neither inspects nor constrains its preimage.
 
 Submission provenance belongs to a history relation or ghost instrumentation,
 not fictitious public storage. In particular, the pending record need not acquire
@@ -174,11 +144,10 @@ an implementation-visible identifier merely to make cancellation proofs easy.
 Use an execution occurrence to distinguish a cancelled submission from a later
 accepted submission with similar contents.
 
-Initially restrict the comparison to non-overflowing executions, with explicit
-bounds for epochs, nonces, use counters, device counts, and deadline addition.
-Do not silently infer bounded-integer behaviour from unbounded-natural arithmetic.
-Exhaustion behaviour needs a separate correspondence obligation before extending
-the claim to those states.
+The slice does not silently identify natural arithmetic with bounded Compact
+integers. Bounded model writes enforce selected field limits; the
+[primitive boundary](conformance-recovery.md#ledger-primitive-boundary)
+identifies the casts and ABI bounds that remain correspondence premises.
 
 ## Operations and concrete transition requirements
 
@@ -195,9 +164,9 @@ Require chain admission time to be at most the signed upper bound. Record the
 successor entry at the next epoch and initial use counter, successor recovery
 key, and deadline equal to the signed upper bound plus the veto window.
 
-Submission does not itself replace device authority or advance `auth_nonce` in
-the pinned circuit; it advances the round. A pending record prevents a second
-submission until cancellation or finalisation.
+Submission does not itself replace device authority or advance `auth_nonce`;
+it advances the round. A pending record prevents a second submission until
+cancellation or finalisation.
 
 ### Cancel recovery
 
@@ -206,9 +175,8 @@ authorisation rolls the caller's entry and advances the nonce. Clear the pending
 record without rotating the recovery key or removing the published recovery
 material. If any check fails, all proposed effects roll back.
 
-The pinned cancellation circuit has **no deadline check**. Cancellation remains
-possible after the deadline until finalisation wins chain ordering. Do not infer
-an expired cancellation right from comments describing a veto window.
+Cancellation has **no deadline check**. It remains possible after the deadline
+until finalisation wins chain ordering.
 
 ### Finalise recovery
 
@@ -219,9 +187,9 @@ the pending successor entry, sets the device count to one, replaces the recovery
 key, invalidates the published recovery vector, clears pending state, and advances
 the authorisation nonce and round.
 
-The implementation-shaped program must preserve the pinned circuit's use of
-`devices.insert(pending_entry)`: it does **not** clear existing entries. Setting
-`device_count` to one must not be interpreted as changing set membership.
+The source-shaped variant uses `devices.insert(pending_entry)` without clearing
+existing entries. Setting `device_count` to one does not change membership.
+The corrected variant resets the set before inserting the successor.
 
 Finalisation does not require the current nonce to equal the nonce at submission.
 Its authority comes from the accepted pending record. Ordinary device activity
@@ -230,19 +198,16 @@ can advance the nonce while recovery remains pending.
 ### Publish a recovery session
 
 This device-authorised operation rotates the recovery key and published recovery
-material. It is rejected while recovery is pending. Preserve that exclusion: a
-pending record must not survive an unrelated replacement of its authorising
-recovery key.
-
-The recovery experiment can abstract the BUSS data payload while retaining the
-publication guards relevant to acceptance. Any abstraction of session identifiers,
-key freshness checks, or payload validation must be recorded in the manual review.
+material. It is rejected while recovery is pending, so a pending record cannot
+survive an unrelated replacement of its authorising recovery key. The session,
+`phi`, and wrap payload are carried without modelling guardian reconstruction;
+the model retains the publication guards.
 
 ### Device and ordinary operations
 
-Enrolment accepts an opaque derived entry and requires live device authorisation.
-It must permit future-epoch entries in the implementation-shaped model because
-the source does not enforce the client's current-epoch derivation obligation.
+Enrolment accepts an opaque derived entry and requires live device
+authorisation. The circuit does not enforce the client's current-epoch
+derivation obligation, so the slice permits future-epoch entries.
 
 [`doAddDevice`](../src/Conformance/Recovery.agda) makes the source order explicit:
 disclose the entry, check membership and assert absence, insert the entry, read
@@ -266,58 +231,27 @@ helpers; the remaining representation and correspondence limits are listed at
 the [ledger primitive boundary](conformance-recovery.md#ledger-primitive-boundary).
 
 Ordinary authorised operations roll a credential and advance the nonce without
-automatically cancelling pending recovery. Model representative operations by
-their exact relevant state effects; justify the projection of unrelated payloads
-rather than assuming that omitted operations cannot interfere.
+automatically cancelling pending recovery. The slice models representative
+interfering operations; omitted operations are not proved non-interfering.
 
 ## Intended properties
 
-The following are the intended obligations. Checked local results cover the
-subset below; statements about actual implementation history, cryptographic
-intent, or resource replacement are not silently promoted to theorems.
-
-| Checked route | Scope |
-|---|---|
-| `Conformance.RecoveryAuthority.accepted-recovery-trace-exclusion` | An actual accepted corrected finalisation resets an arbitrary old device set to a safe successor; every subsequent finite actual contract admission trace satisfying the explicit `TracePolicy` excludes compromised current-epoch device entries at every counter |
-| `trace-compromised-call-impossible` | Under the same invariant/policy, an actual gated circuit using a compromised presented device key cannot evaluate successfully, even with a fresh signature |
-| `Conformance.RecoveryExecution.submission-provenance`, `finalisation-provenance` | Actual DSL evaluation implies submission guard/signature equations and exact resulting state/journal; finalisation enacts the recorded pending successor |
-| `submission-commits`, `finalisation-commits`, deadline theorems | Guard-premised actual transaction admission and chain-time obligations, including equality at the deadline |
-| Cancellation, stale/pending/replay rejection, `rejection-is-atomic` | Seam-gated cancellation clears pending state; stale bindings and immediate cancelled/finalised replays reject; rejected admissions preserve committed account state |
-| `positive-recovery`, `successor-authority`, `positive-rotation`, `rotation-commits` | Guard-premised non-vacuous recovery, recovered successor membership, and actual representative encryption-key rotation/admission |
-
-The authority invariant fixes a `Compromised` key set and assumes `deviceEntry`
-key separation across all epochs/counters. The unrestricted `Admissions` type
-contains no authority policy or wallet premise. The separate `TracePolicy`
-hypothesis in `RecoveryAuthorityDefinitions` requires `TransactionPolicy` at
-every step, including rejected transactions: each certified input
-must obey `InputPolicy`. Opaque enrolments may not encode compromised keys at
-**any** epoch/counter; recovery submissions select uncompromised successor devices.
-This is a theorem hypothesis, not a condition on contract admission or a claim
-that a verifying signature proves human consent.
-The old device set may be compromised before the resetting finalisation.
-
-Proof definitions and assumptions are discoverable from the two advertised
-modules and their separate `Definitions`/`Proof` modules. Positive guard records
-expose signature equations, key-validity checks, finite-width bounds, and chain
-conditions rather than assuming successful evaluation. The rotation guard also
-records a concrete counter-width precondition which the existing natural-counter
-model does not enforce.
-
 ### Submission provenance and binding
 
-Every recovery finalisation enacts a pending record created by an accepted
+**Intended property:** every recovery finalisation enacts a pending record created by an accepted
 submission authorised under the recovery authority current at that submission,
 with successor possession and the required account/key/state/time bindings.
 The record has not been cancelled or replaced in between.
 
-**Status: locally checked; whole-history occurrence provenance remains open.**
-`submission-provenance` exposes the signature-equation, binding and readiness
-guards of a successful local submission; `submission-commits` connects it to
-actual admission. `finalisation-provenance` exposes the consumed pending state.
-These [checked claims](../src/Conformance/RecoveryExecution.agda) do not yet
-prove that every finalisation in an arbitrary history traces to one particular
-uncancelled submission occurrence. Authentication intent/unforgeability remains
-an explicit external assumption, not a consequence of signature equations.
+**Status in this slice: local evaluation and admission only.**
+`submission-provenance` exposes the signature equations, bindings, readiness
+guards, and exact state and journal of successful local evaluation.
+`submission-commits` establishes admission under its readiness and time
+premises, and `finalisation-provenance` gives the exact state and journal for
+enacting the pending record. The supplied post-bootstrap state means the slice
+does not establish whole-history submission provenance. The separate
+[full-account occurrence theorem](../src/Passport/AccountRecoveryOccurrenceProperties.agda)
+uses deployment-rooted source histories instead.
 
 ### Timing and cancellation safety
 
@@ -331,13 +265,15 @@ valid submission creates a separate obligation. After the deadline, cancel-first
 and finalise-first executions must both be accounted for, with later operations
 checked against the resulting state.
 
-**Status: local deadlines, cancellation and replay checked; arbitrary-history
-occurrence tracking remains open.** `submission-deadline`,
-`finalisation-deadline`, `cancellation-clears`,
-`cancelled-finalisation-rejected`, and the replay-rejection claims in
-[`RecoveryExecution`](../src/Conformance/RecoveryExecution.agda) cover the
-stated local guards/transitions. The gate executes cancel-first and
-finalise-first interleavings; that is not a proof about every later history.
+**Status in this slice: local deadlines, cancellation and immediate replay
+checked.** [`RecoveryExecution`](../src/Conformance/RecoveryExecution.agda)
+checks deadlines for both explicit journals (`submission-deadline`,
+`finalisation-deadline`) and actual accepted transactions, including those built
+against stale views. `cancellation-clears` and `cancelled-finalisation-rejected`
+show that gated cancellation clears pending state and an immediate finalisation
+then rejects. The rejection results also cover pending or stale submissions
+(epoch or nonce) and immediate replays. The scenario suite exercises both
+cancellation/finalisation orderings.
 
 ### Authority replacement
 
@@ -349,15 +285,15 @@ This is stronger than stale-signature rejection. An old adversarial device may
 know its key and sign a fresh request at the current nonce. The property must
 exclude that request through authority state, not through a no-forgery assumption.
 
-**Status: corrected-model trace exclusion checked under the explicit fixed
-compromise, TracePolicy and key-separation assumptions of
-[`RecoveryAuthority`](../src/Conformance/RecoveryAuthority.agda).**
-`accepted-recovery-trace-exclusion` starts with an actual admitted finalisation
-and covers subsequent accepted, rejected and stale-view admissions. The
-source-shaped implementation/model attack has been **executed**, including
-fresh post-finalisation old-key requests; a constructive Agda source-attack
-reachability theorem is not claimed. Do not weaken the property or assume
-honest adversarial enrolment to make it hold.
+**Status: corrected-model trace exclusion checked in
+[`RecoveryAuthority`](../src/Conformance/RecoveryAuthority.agda) under the
+[threat-model premises](#threat-model-and-assumptions).**
+`accepted-recovery-trace-exclusion` starts with an actual accepted resetting
+finalisation and a safe pending successor, even if the old set is unsafe. It
+excludes compromised device authority at every counter after any finite
+subsequent admission trace satisfying `TracePolicy`.
+`trace-compromised-call-impossible` starts from `Safe` and rules out successful
+gated evaluation under a compromised presented key after such a trace.
 
 ### Rejection preservation
 
@@ -373,102 +309,60 @@ cases; it does not replace the theorem with a simulator-only rollback rule.
 
 ### Positive execution
 
-An authorised, uncancelled pending recovery can finalise at or after its deadline
-when admitted, including when the finalising caller is unrelated to the account.
+An authorised, uncancelled pending recovery can finalise at or after its
+deadline when admitted. Finalisation requires no device or recovery signer.
 The successor can then authorise a representative operation.
 
 This prevents vacuous safety by universal rejection. It does not imply eventual
 recovery on every run, immediate spendability of assets, recovery of private coin
 data, or fairness of transaction inclusion.
 
-**Status: checked local evaluation and admitted execution, and exercised.**
-`positive-recovery`, `submission-commits`, `finalisation-commits`,
-`successor-authority`, and `rotation-commits` in
-[`RecoveryExecution`](../src/Conformance/RecoveryExecution.agda) establish a
-successful recovery and successor operation under explicit readiness,
-deadline, bounded-counter and signature-equation premises. The gate and
-repaired simulator execute positive successor operations as well.
+**Status: checked under explicit readiness premises.** `positive-recovery`,
+`submission-commits`, `finalisation-commits`, and `successor-authority` in
+[`RecoveryExecution`](../src/Conformance/RecoveryExecution.agda) give successful
+recovery and successor membership. `positive-rotation` and `rotation-commits`
+cover representative encryption-key rotation and its admission. Readiness
+exposes signature equations, key validity, finite-width bounds, and chain
+conditions rather than assuming successful evaluation. Rotation retains a
+concrete counter-width premise that the natural-counter model does not enforce.
 
 ## Reachable future-epoch counterexample
 
-Construct the attack from a legitimate post-bootstrap state, not a pre-populated
-malicious set:
-
-1. At epoch `e`, the adversary controls an enrolled device key `A`.
-2. Using a valid ordinary enrolment operation, it adds an entry for `A` at epoch
-   `e + 1` and an available use counter. The entry is dormant at epoch `e`.
-3. The legitimate recovery authority and successor `S` authorise a recovery
-   submission against the current state, with `S` distinct from `A`.
-4. Chain time reaches the deadline and recovery finalises. The source-shaped
-   transition increments the epoch and inserts `S`'s entry, retaining the planted
-   entry for `A`.
-5. Without any successor-authorised re-enrolment, the adversary signs a fresh
-   operation under `A` at the current nonce. Its planted entry now matches the
-   current epoch.
-
-The target result is acceptance of the adversary's operation after recovery,
-contradicting authority replacement. No signature forgery, signature replay, or
-commitment collision is needed in the symbolic experiment.
-
-The proof must establish reachability through the actual modelled guards,
-transaction atomicity, and fresh nonce values. The informal source argument and
-previous symbolic projection do not discharge these obligations.
-
-The corrected model replaces the device-entry set with the successor singleton
-at finalisation. The concrete repair instead stamps opaque map entries with the
-contract-observed enrolment epoch; no Compact set-clearing operation is assumed.
-The current-generation authority projection connects the designs in executable
-conformance, but is not a checked refinement or a deployment/state-migration
-result. See [the repair boundary](conformance-recovery.md#concrete-repair-boundary).
-
-The corrected model must admit legitimate recovery and reject the same attack.
-It must not achieve exclusion by disabling all post-recovery operations.
+In the source-shaped variant, a device key `A` enrolled at epoch `e` can use
+ordinary enrolment to plant an opaque commitment for `A` at `e + 1`.
+It starts dormant. A legitimate recovery to a distinct successor `S` advances
+the epoch and installs `S` but retains the planted entry. Without re-enrolment,
+`A` can now present a fresh authorisation at the current nonce. The corrected
+model's singleton reset removes the plant without disabling the successor's
+ordinary operations. See the [executed case](conformance-recovery.md#earlier-source-counterexample)
+and the distinct [stamped-map repair](conformance-recovery.md#concrete-repair-boundary).
 
 ## Protocol and observation boundary
 
-Account operations use the DSL's `Contract` API and its `Protocol.toProtocol`
-adapter. A future resource-replacement theorem would additionally compose
-explicit authentication/ZK and blockchain resources; those assumptions are not
-supplied by certified transactions or by the upstream signature example.
+The DSL exposes the account through `Contract` and `Protocol.toProtocol`.
+Certified transactions do not supply the authentication, ZK, or blockchain
+resources needed by a recovery resource-replacement theorem.
 
-Use categorical-crypto's existing concrete `UCSetup`. Follow the distinction in
-`ChimericLedger.Property` and `Transfer` between local/internal properties and
-interface-observable experiments.
+Internal proofs may track submission occurrences and authority in state. An
+interface observer instead sees only the requests it supplies, public chain
+observations, and outcomes. The future-epoch strategy is an observable
+experiment: plant an entry, observe finalisation, try a fresh old-key request,
+and report its outcome. A history-dependent observer needs state;
+`monitorᴹ` by itself accumulates a predicate on request/response pairs.
 
-Internal proofs may use submission provenance and ghost history. Observable
-experiments must use only the chosen interface's information: requests the
-experiment supplies, public chain observations, and transaction outcomes. Do not
-add an omniscient public authorisation oracle or disclose honest secret keys to
-make property transfer easy.
-
-The future-epoch strategy provides a concrete observable test: plant an entry,
-observe finalisation, attempt the old-key operation, and return whether it was
-accepted. For a complete distinction, establish the legitimate recovery prefix
-and its observations in both the source-shaped and corrected/specification
-systems. Record the strategy's interaction bound for the quantitative API.
-
-History-dependent properties need a stateful observer. The existing
-`monitorᴹ` accumulates a predicate on a request/response pair; do not assume it
-alone supplies arbitrary history analysis. Reuse upstream event-bound and
-observation machinery where its interface fits.
-
-The branch's `PrHit` samples activation boundaries and measures completed-run
-hits; a run that hits and then diverges does not contribute in the same way as a
-prefix-reachability event. Prove transition invariants for finite reachable
-prefixes, and make the counterexample strategy terminate after its verdict.
-Do not infer unconditional progress from a safety probability bound.
-
-Observable properties may transfer under suitable resource emulation. Internal
-state safety needs an additional observation-adequacy argument. No theorem should
-claim that arbitrary internal authority state transfers merely from UC
-indistinguishability. Cryptographic replacement results remain conditional until
-the corresponding emulations and interface bindings are proved.
+The upstream `PrHit` measures completed-run hits at activation boundaries;
+it does not count a hit followed by divergence the way a prefix-reachability
+predicate would. Finite trace invariants do not rely on observing termination
+and give no progress guarantee. Observable claims may transfer under suitable
+resource emulation; transporting internal state safety additionally requires
+an observation-adequacy argument. No recovery UC replacement or such transfer
+is established here.
 
 ## Acceptance scenarios
 
 | Scenario | Required observation or obligation |
 |---|---|
-| Valid submission, eligible finalisation, successor use | Successful non-vacuous recovery, with unrelated finalising caller allowed |
+| Valid submission, eligible finalisation, successor use | Successful non-vacuous recovery with no finalising signer required |
 | Finalise before, at, and after deadline | Reject before; permit equality and later eligible calls |
 | Cancel before finalise | Clear that pending submission and prevent its enactment |
 | Cancel after deadline but before finalise | Permit cancellation under the pinned semantics |
@@ -481,35 +375,7 @@ the corresponding emulations and interface bindings are proved.
 | Future-epoch enrolment followed by recovery | Source-shaped counterexample; corrected-model exclusion |
 | Ordinary encryption-key rotation | Remain available without invoking recovery |
 
-## Implementation order and completion criteria
-
-1. Establish the small transactional DSL, operation replay laws, and preliminary
-   lock/device-operation milestones described in the
-   [DSL design](contract-specification-dsl.md). Its separate Merkle privacy
-   exercise does not enlarge this recovery authority claim.
-2. Define the account state, authentication/chain interfaces, and source-shaped
-   recovery and interfering operations. Record the manual source correspondence
-   and abstraction assumptions.
-3. **Executed; source reachability proof not claimed:** the future-epoch attack
-   has an accepted fresh old-key operation in the source simulator/model and
-   is rejected by the corrected model and repaired simulator.
-4. **Checked locally and at admission:** corrected-model trace authority
-   exclusion, readiness/provenance guards, deadlines, immediate cancellation,
-   replay rejection, atomicity and positive execution are checked in the
-   advertised modules. Whole-history submission-occurrence provenance remains
-   open; authentication/key-separation/compromise assumptions are explicit.
-5. **Actual-admission connection checked; UC/resource replacement open:** the
-   results use the existing protocol relation and admission/refinement
-   machinery. They do not prove a recovery UC replacement theorem, verified
-   compiler refinement, or grant-authority exclusion.
-
-The original first milestone's attack/rejection/positive-recovery executions
-are now recorded by the gate. Corrected-model safety and positive-execution
-theorems are independently checked in Agda; the source attack is executable
-evidence, not a newly postulated or advertised source reachability proof.
-
-Completion evidence should identify checked Agda modules, executed model
-scenarios, the implementation revision reviewed, and remaining cryptographic or
-chain assumptions. Manual correspondence remains the link to the actual
-circuit; neither model execution nor a checked theorem is an implementation
-acceptance test or a verified compilation result.
+The suite is a finite comparison; see the
+[reproduction instructions](conformance-recovery.md#reproduce-simulator-comparisons).
+The [original implementation plan](https://github.com/input-output-hk/arc-passport-formal-spec/blob/ee3f03062c8a455bc321c4a3518380b642152237/docs/recovery-specification.md#implementation-order-and-completion-criteria)
+is archived.

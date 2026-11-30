@@ -1,88 +1,48 @@
-# Recovery assurance and historical conformance
+# Recovery assurance and conformance
 
-For the full-account model at Passport `fc19e471536febb2133f20e817847251622dcdf5`,
-start with the [pinned recovery architecture](#pinned-recovery-architecture).
-The historical evidence below instead concerns Passport
-`5d12798321d3daba37b1da90162ee1468daf38a6`, with two signer-randomness injection
-commits ending at `7d21a277be9f92e7bc36a1a296599b9420194c44`.
-The intended contract for that earlier recovery slice is
-[`Passport.AccountRecovery`](../src/Passport/AccountRecovery.agda); the
-historical comparator uses source-shaped insertion instead of the intended
-authority replacement. The [recovery specification](recovery-specification.md)
-describes the threat model and obligations. Historical numbers and transcripts
-below are not measurements of a repaired or deployed contract.
-For the recovery-slice integration, start at the
-[runtime transition monitor](#runtime-transition-monitor): checker, wire format,
-Haskell/C APIs, crypto backend and serialized implementation fixtures.
-The [pinned-main full-account run](conformance-testing-plan.md#pinned-main-full-account-execution)
-targets source that already resets device membership during finalisation and
-invalidates retained grants by epoch; the historical repair below is not applied to it.
+This page covers the [recovery slice](recovery-specification.md), its checked
+corrected contract, and the [runtime transition monitor](#runtime-transition-monitor)
+for that model. The earlier Compact implementation tested by the slice is
+Passport `5d12798321d3daba37b1da90162ee1468daf38a6` plus signer-randomness
+injection ending at `7d21a277be9f92e7bc36a1a296599b9420194c44`. The
+`source` comparator retains device entries at finalisation; the `corrected`
+model replaces the device set with the recorded successor.
 
-The sections labelled historical predate the port to `main`'s certified-transaction
-API. The committed recovery baseline was `26ab5df`; the historical runtime-monitor and
-primitive-boundary records also describe the uncommitted work preserved with
-that baseline. Those working-tree snapshots were not given commit identities.
-The historical lock is not evidence for the rebased source or dependency pin.
+The separate [pinned full-account execution](conformance-testing-plan.md#pinned-main-full-account-execution)
+targets Passport `fc19e471536febb2133f20e817847251622dcdf5`, whose source already
+resets devices at finalisation and invalidates retained grants by epoch.
+It does not use the stamped-map repair below, and the slice's corrected-model
+theorems are not theorems about the full-account transition relation.
 
 ## Pinned recovery architecture
 
-The [architecture explanation](../src/Midnight/Passport/Semantics.lagda.md#pinned-recovery-architecture)
-describes ledger publication, the recovering wallet's off-chain reconstruction,
-and the signature gate. To view the component diagram for this checkout, run
+See the [pinned architecture and source reading route](../src/Midnight/Passport/Semantics.lagda.md#pinned-recovery-architecture)
+for ledger publication, off-chain reconstruction, and the local signature gate.
+The local source results do not prove the off-chain protocol, ledger adoption,
+or refinement from the diagram. To render the component diagram, run
 `pagda --useUntracked false doc` and open the `Midnight.Passport.Semantics`
 page in the generated HTML. Its `architecture.svg` is a build asset, not a
 file in the source tree.
 
-From [`Passport.agda`](../src/Passport.agda), follow
-[`Passport.Account`](../src/Passport/Account.agda) for local source transitions,
-[`FullAccountRecoverySecurityProperties`](../src/Conformance/FullAccountRecoverySecurityProperties.agda)
-for publication, submission, cancellation and finalisation evidence, and
-[`AccountRecoveryOccurrenceProperties`](../src/Passport/AccountRecoveryOccurrenceProperties.agda)
-for the link from finalisation to the actual accepted submission in a
-deployment-rooted source history.
+## Earlier source counterexample
 
-These are results about local source execution, not proofs of the off-chain
-protocol, ledger adoption, or refinement from the component diagram.
-
-## Certified-transaction port verification
-
-The 2026-11-02 working-tree port rebases `feat/recovery-dsl` onto local `main`
-`42636b9`, retaining the `f280e04f` categorical-crypto source pin. The upstream
-library build was killed with exit 137 without a heap bound; setting its build
-`GHCRTS` to `-M8G -H1G` completed the same pinned source build.
-
-`src/Passport.agda` and compiled `Conformance.Main` passed under
-`LC_ALL=C.UTF-8`, `pagda --useUntracked false check`, and `-M3G -H1G`, with no
-warning-gate diagnostics. The compiled executable drove these simulator runs:
-
-| Implementation / model | Scenarios | Generated seed 1 | Random seed 1 |
-|---|---|---|---|
-| Source / source-shaped | 12/12, 79 steps, no divergence | 30 steps, no divergence | 34 steps, no divergence |
-| Source / corrected | 12/12, 79 steps, 2 expected divergences | 30 steps, 3 expected planted-use divergences | 34 steps, 1 expected divergence |
-| Repaired / corrected | 12/12, 79 steps, no divergence | 30 steps, no divergence | 34 steps, no divergence |
-
-Both source/source and repaired/corrected monitor runs passed 119 checks.
-These cover raw candidate rejection, frozen replay, nonzero logical account
-identities, target mismatch, and rejection atomicity. Freshly built typed Haskell,
-static C and shared C monitor consumers passed; the Haskell consumer also checked
-signed rotation and recovery submission through the real primitive backend for
-both implementations.
-
-The full pinned gate was not rerun or reenrolled; its historical lock remains
-unchanged. These results do not establish ZK verification, full ledger/effects
-authentication, or a Compact-transcript-to-Agda-journal refinement.
+In the earlier Compact simulator, an enrolled device `A` at epoch 0 used
+ordinary jubjub enrolment to plant `A` at epoch 1, counter 0. A legitimate
+recovery installed a distinct successor after the deadline. Finalisation
+retained the planted entry, so `A` could then sign a fresh withdrawal at
+the current nonce and spend the full balance. No forgery, signature replay or
+commitment collision was needed. The source-shaped model agreed; the corrected model
+rejected the withdrawal with `unknownDevice`, and both comparison oracles
+detected the divergence. This is [executed counterexample evidence](https://github.com/input-output-hk/arc-passport-formal-spec/blob/ee3f03062c8a455bc321c4a3518380b642152237/docs/conformance-recovery.md#original-result),
+not a source-model reachability theorem or a result about the pinned
+full-account target.
 
 ## Concrete repair boundary
 
-The available sibling checkout `../arc-passport` is at `68bbde28` and exposes no
-recovery circuit. The clean recovery conformance checkout is at `7d21a277`;
-inspection of its available all-ref account history found no later repair of
-this vulnerability. This is local-repository evidence, not an assertion about
-all upstream revisions or deployed contracts.
-
-The repair is uncommitted in
-`.worktrees/recovery-authority-stamp`, based on `7d21a277`. Its `devices` ledger
-is `Map<Bytes<32>, Uint<32>>`: the value records the epoch the **contract observed
+The simulator repair was an uncommitted change to `7d21a277`, identified
+by the account and signing-source digests in [`recovery-pins.json`](../conformance/harness/recovery-pins.json),
+not by a separate commit. Its `devices` ledger is `Map<Bytes<32>, Uint<32>>`:
+the value records the epoch the **contract observed
 at insertion**, not a client-chosen epoch hidden in the opaque entry preimage.
 Activation, enrolment, credential rolling, and recovery successor installation
 stamp entries; both jubjub and k256 authentication require the stamp to equal
@@ -98,74 +58,24 @@ generated artefacts or deployments are not compatible and must not be reused.
 No deployment or state-migration evidence is claimed.
 
 The intended corrected model replaces the set with a singleton. The repaired
-comparison instead projects the map to entries whose stamp equals the current
-epoch. That ties the concrete design to authority replacement without claiming
-physical deletion or a proved simulation relation. Scoped-grant authority
-exclusion is outside this package.
+comparison projects the map to entries whose stamp equals the current epoch.
+Simulator tests exercised future-epoch plants in both authentication arms,
+including varied counters and successive recoveries. This is not physical
+deletion or a proved simulation relation. Scoped-grant authority exclusion
+is outside this slice.
 
 ## Checked formal scope
 
-Start at [`src/Passport.agda`](../src/Passport.agda), then follow:
-
-1. [`Passport.AccountRecovery.contract`](../src/Passport/AccountRecovery.agda):
-   entrypoints, input types, device-authorisation challenges and dispatch, and
-   shared `AccountLedger.State`/`accountLedger`. This is the recovery-relevant
-   account slice, including interfering device, rotation and custody operations,
-   not a separate deployed recovery contract. There is one assembly; the
-   prominent `contract` fixes corrected finalisation. `assemble sourceShaped`
-   is available only as the historical conformance comparator.
-2. [`Contract.Admissions`](../src/Midnight/ContractDSL/Contract.agda):
-   generic traces of evaluation-certified transactions.
-   `AccountRecovery.Chain` instantiates the intended contract. Traces allow
-   arbitrary submission times, ordering, certificate build views, and
-   accepted/rejected steps, without a wallet or `TracePolicy` premise.
-3. [`RecoveryExecution`](../src/Conformance/RecoveryExecution.agda) and
-   [`RecoveryAuthority`](../src/Conformance/RecoveryAuthority.agda):
-   explicit advertised statements and qualified references to separate proofs.
-   Their `Definitions` modules expose guard records and authority assumptions.
-
-The initial ledger is supplied after bootstrap; no constructor/deployment or
-bootstrap-reachability theorem is claimed. No global validity predicate has been
-added: every represented `State` remains covered by the existing conditional
-statements, including unsafe old device sets and initially pending recovery.
-Positive operations require their stated readiness guards and chain conditions.
-Preservation starts with `Safe`; resetting finalisation instead requires a safe
-pending entry and may begin with an unsafe device set. All formal modules on this
-route retain `--safe --without-K`.
-
-`accepted-recovery-trace-exclusion` starts from an **actual accepted**
-corrected finalisation, even if the prior device set was compromised, and then
-quantifies over finite actual contract admission traces satisfying a separate
-`TracePolicy` hypothesis, including rejection and stale-view certificate replay.
-Compromised presented keys cannot gain
-current-epoch device authority at any counter; a companion theorem rules out
-successful gated evaluation under those keys. This is not just stale-signature
-rejection.
-
-Assumptions are explicit: a fixed compromise set, key-entry separation across
-epochs/counters, a safe pending successor, and `TracePolicy` for the subsequent
-trace. Its `TransactionPolicy` requires the certified input of
-every transaction (including rejected steps) to obey `InputPolicy`: opaque
-enrolments exclude **any** compromised-key epoch/counter encoding and recovery
-successors are uncompromised. This is a theorem hypothesis, not a restriction on
-what the contract admits. Treating accepted honest-key
-operations as honest intent requires authentication/unforgeability and trusted
-recovery authority outside the theorem.
-The DSL supplies atomic account-segment rejection, ordered replay, and chain
-conditions; no deployed-chain emulation is proved.
-
-The execution route proves guard-premised positive submission, finalisation,
-and representative encryption-key rotation/admission; successor membership;
-exact submission/finalisation state and journal shape; deadline conditions for
-both explicit journals and actual accepted transactions (including stale build
-views); seam-gated cancellation; stale/pending/immediate replay rejection;
-and rejection atomicity. It does **not** prove whole-history cancelled-submission
-occurrence provenance, cryptographic challenge binding/unforgeability, UC
-replacement, or grant-authority exclusion. The source attack is executable
-evidence, not a source-model reachability theorem.
+The [recovery specification](recovery-specification.md#intended-properties)
+gives the checked claims and [their prerequisites](recovery-specification.md#threat-model-and-assumptions).
+The proofs concern the recovery slice's corrected contract, not the pinned
+full-account transition relation. They do not establish deployment reachability,
+whole-history submission occurrence provenance, cryptographic challenge binding
+or unforgeability, deployed-chain emulation, UC replacement, or grant-authority
+exclusion.
 
 The formal closure command is:
-`pagda --useUntracked false check src/Passport.agda -- +RTS -M3G -H1G -RTS`.
+`pagda --useUntracked false check src/Passport.lagda.md -- +RTS -M3G -H1G -RTS`.
 
 ### Ledger primitive boundary
 
@@ -176,9 +86,8 @@ combinations are ordinary `Program` functions in
 [`Recovery`](../src/Conformance/Recovery.agda), not opaque ledger operations.
 For example, `bumpRound` reads the scalar before its bounded replacement write;
 `credit` records membership and, on the present branch, the balance value.
-The historical generated Compact code's `_bump_round_0` and
-`_credit_unshielded_0` confirm these `popeq` reads followed by `ins` writes.
-This is primitive-level manual correspondence, not a verified compiler pass.
+These correspond to `popeq` reads followed by `ins` writes in generated
+Compact code, by manual inspection, not verified compilation.
 
 The representation still has explicit limits:
 
@@ -436,15 +345,15 @@ remaining block fields and commitment indices to the pinned simulator defaults,
 private state to empty, the `held_coin` witness to zero and the cost model to
 the initial one. This is not arbitrary `ContractState`/Zswap reconstruction.
 
-After compiling `Main` with the [model build command](#pinned-repeatable-gate),
-export `IMPL_DIR` as the absolute implementation `contract/` directory and
-`MODEL_BIN` as the absolute compiled `Main` path. From the worktree root:
+Build the [native consumers](#c-ownership-and-native-build) and follow the
+[simulator setup](#reproduce-simulator-comparisons) to export `IMPL_DIR` and
+`MODEL_BIN`. From the repository root, using the earlier source checkout:
 
 ```sh
-RECOVERY_IMPLEMENTATION=source "$IMPL_DIR/node_modules/.bin/tsx" \
-  conformance/harness/monitor.ts checks --fixtures _build/monitor/example-fixtures
-RECOVERY_IMPLEMENTATION=source "$IMPL_DIR/node_modules/.bin/tsx" \
-  conformance/harness/monitor.ts consume \
+export RECOVERY_IMPLEMENTATION=source
+"$IMPL_DIR/node_modules/.bin/tsx" conformance/harness/monitor.ts checks \
+  --fixtures _build/monitor/example-fixtures
+"$IMPL_DIR/node_modules/.bin/tsx" conformance/harness/monitor.ts consume \
   _build/monitor/example-fixtures/model-signed-rotate.json
 _build/monitor/haskell-smoke --real \
   _build/monitor/example-fixtures/model-signed-rotate.observation \
@@ -452,7 +361,7 @@ _build/monitor/haskell-smoke --real \
 ```
 
 Choose a fresh fixture directory: emission refuses to overwrite existing cases.
-For the stamped-map implementation, select its directory and
+For the stamped-map implementation, use its contract directory and export
 `RECOVERY_IMPLEMENTATION=repaired`; the monitor variant becomes `corrected`.
 
 Frozen model candidates and frozen concrete VM transcripts remain separate
@@ -464,206 +373,79 @@ changing declared unshielded-input effects can still pass `runTranscript`.
 Neither coin-effect validity nor a VM-transcript-to-Agda-journal refinement is
 established by this monitor.
 
-### Historical runtime monitor verification
+## Reproduce simulator comparisons
 
-Before the certified-transaction port, the uncommitted monitor package passed
-114 checks for each source/source and repaired/corrected run, including 14
-serialized fixture roundtrips and 10 frozen replay cases per run. Native Haskell,
-static/shared C consumers, real signed rotation/submission, the fixture consumer,
-strict harness TypeScript and gate-script syntax checks also passed.
-The [port verification](#certified-transaction-port-verification) records the
-newer checks. Neither run reenrolled or reran the full historical pinned gate;
-changed inputs/schema require reviewed enrollment to a new lock filename.
+Use an implementation `contract/` checkout matching one of the slice's pins
+in [`recovery-pins.json`](../conformance/harness/recovery-pins.json), not the
+full-account source. The two signer commits supply injectable draws for both
+ordinary authorisation and recovery submission (drawing the recovery nonce
+before the successor nonce). The stamped-map checkout also needs the pinned
+changes to account and signing sources; checking out its base commit alone
+does not supply the repair.
 
-## Pinned repeatable gate
+Install the implementation's dependencies in its `contract/` directory (`npm
+ci --ignore-scripts` for the stamped-map checkout). The pinned dependency
+trees are distinct even though they share a package lock. With the Compact
+compiler identified in the pins, generate `account`, `control` and `faucet`
+using `compactc --skip-zk --feature-zkir-v3 contracts/X.compact contracts/managed/X`
+for each circuit `X`. The repaired implementation's full TypeScript build also
+needs `probe-block-time` generated with those flags.
 
-`conformance/harness/gate.mjs` requires explicit paths and rejects implicit
-`IMPL_DIR`, `MODEL_BIN`, or implementation-mode overrides. The fixed baseline in
-`recovery-pins.json` identifies the historical source, the repaired source/wallet,
-compiler installation, runtime/dependency tree, Node binary, seeds, and settings.
-Enrollment additionally records the model binary, formal sources/build inputs,
-Agda tooling, generated contract artefacts, and every harness source. HEAD alone
-does not identify the uncommitted repair.
-
-The source baseline adds signer-randomness injection to Passport `5d127983`:
-`1bff2a5` adds `sign(challenge, useCounter, draw)` and
-`randomJubjubScalar(draw32)`; `7d21a27` adds
-`signRecoverSubmit(recovery, successor, build, fields, draw = randomJubjubScalar)`,
-drawing the recovery nonce before the successor nonce. Defaults are unchanged.
-
-The repaired dependency snapshot was installed with `npm ci --ignore-scripts`
-in its `contract/` directory. Historical and repaired installed dependency trees
-are pinned separately: the historical tree has different optional-package and
-esbuild-install artefacts, despite the same package lock. Runtime/signing source
-content remains pinned; arbitrary dependency drift is rejected.
-Compile `account`, `control`, and `faucet` with
-`compactc --skip-zk --feature-zkir-v3 contracts/X.compact contracts/managed/X`.
-The full repaired TypeScript build additionally needs the existing
-`probe-block-time` circuit generated with the same flags. Build the model:
-
-```
-pagda --useUntracked false check src/Conformance/Main.agda -- --compile --compile-dir=_build/conformance --ghc-flag=-O0 +RTS -M3G -H1G -RTS
-```
-
-Use the supplied enrollment lock for repeat runs. The `pin` command below is
-for an absent lock; it deliberately refuses to overwrite an existing one.
-Enrollment is a trusted snapshot step, not permission to accept arbitrary
-changed source.
-
-The `/home/agent/...` compiler and pagda paths are examples from the checked
-machine. Substitute paths to the same pinned installations; the gate compares
-content fingerprints rather than trusting a filename or version label.
-
-Run the following commands from the formal repository root:
-
-```
-node conformance/harness/gate.mjs pin \
-  --source ../arc-passport-recovery-conformance/contract \
-  --repaired .worktrees/recovery-authority-stamp/contract \
-  --model _build/conformance/Main \
-  --compiler /home/agent/.compact/versions/0.33.0-rc.2/aarch64-linux/compactc \
-  --pagda /home/agent/.local/bin/pagda \
-  --repair-sha256 f73e0e70502eb9fabea06d420d14af2a512dfbb4b125052c87abab29ed2ba0bb \
-  --output conformance/recovery-gate-lock.json
-node conformance/harness/gate.mjs run \
-  --source ../arc-passport-recovery-conformance/contract \
-  --repaired .worktrees/recovery-authority-stamp/contract \
-  --model _build/conformance/Main \
-  --compiler /home/agent/.compact/versions/0.33.0-rc.2/aarch64-linux/compactc \
-  --pagda /home/agent/.local/bin/pagda \
-  --pins conformance/recovery-gate-lock.json
-```
-
-Run mode revalidates every pin and recompiles both implementation sources into
-isolated `.worktrees` directories, comparing generated JS and declarations to
-the pinned artefacts. It then runs source/both-model and repaired/corrected-model
-comparisons, the twelve acceptance scenarios, generated attack histories,
-random interleavings, and the deadline/debit mutations serially. Mutant model
-copies are isolated; original user sources are not rewritten.
-
-Seeds 1–5 generate one to three recovery epochs, counter-varied future plants,
-successor operations, and fresh old-key withdrawals **after** finalisation.
-Random histories also track successful plants and attempt them after a matching
-recovery. Historical source acceptance must disagree with the corrected model
-on both oracles; repaired acceptance must reject the planted key and agree with
-the corrected model. Neither agreement nor mutation detection is a theorem
-over all generated or adversarial histories.
-
-For manual diagnosis of the repaired implementation (without pin validation):
-
-```
-IMPL_DIR="$PWD/.worktrees/recovery-authority-stamp/contract" \
-RECOVERY_IMPLEMENTATION=repaired MODEL_BIN="$PWD/_build/conformance/Main" \
-.worktrees/recovery-authority-stamp/contract/node_modules/.bin/tsx \
-  conformance/harness/recovery.ts --implementation repaired --variant corrected \
-  --only all --seeds 1,2,3,4,5 --steps 60
-```
-
-`RECOVERY_IMPLEMENTATION=repaired` selects current-stamp membership observation;
-`--implementation repaired` selects repaired verdict obligations. Use both.
-Historical manual runs use `source` mode and the historical contract path;
-the default historical path is a convenience, not the pinned gate interface.
-
-| Current package route | Role |
-|---|---|
-| `src/Passport.agda` | Specification, advertised property, and supporting proof/semantic navigation |
-| `Passport.AccountRecovery` / `Midnight.ContractDSL.Contract.Admissions` | Intended shared contract and generic admission traces instantiated by its `Chain`; post-bootstrap boundary |
-| `Conformance.RecoveryAuthority` / `RecoveryExecution` | Checked public claims; their `Definitions` modules expose assumptions/guards, and `Proof` modules implement the proofs |
-| `conformance/harness/impl.ts` / `driver.ts` | Source/repaired simulator modes, effective authority projections, both transition oracles, and implementation VM transcript verification |
-| `conformance/harness/recovery.ts` / `mutation.ts` | Scenarios, generated post-finalisation planted use, random histories, and isolated deliberate model mutations |
-| `conformance/harness/gate.mjs` / `recovery-pins.json` | Trusted enrollment and repeat-run validation against fixed source/tool/dependency/seed baselines |
-| `conformance/recovery-gate-lock.json` | Exact enrolled working-tree/binary/harness/artifact snapshot |
-
-## Historical exercised package results
-
-Before the certified-transaction port, the complete pinned gate passed with enrollment lock
-`conformance/recovery-gate-lock.json`, SHA-256
-`890de710a603492af33ec04dc047893faf65caf0aed69aa94165788e65b97f83`.
-The repaired account source is pinned at
-`f73e0e70502eb9fabea06d420d14af2a512dfbb4b125052c87abab29ed2ba0bb`;
-its base HEAD remains `7d21a277`, not a committed repair revision.
-
-| Implementation / model | Scenarios | Generated histories | Random histories |
-|---|---|---|---|
-| Historical source / source-shaped | 12/12, 79 steps, no divergence | seeds 1–5, 108 steps, no divergence | seeds 1–5, 320 emitted steps, no divergence |
-| Historical source / corrected | 12/12, 79 steps, exactly 2 annotated divergences | 108 steps, exactly 10 planted-use divergences | 320 emitted steps, exactly 6 annotated planted-use divergences |
-| Repaired / corrected | 12/12, 79 steps, no divergence | 108 steps, every generated fresh planted withdrawal rejected; no divergence | 320 emitted steps, no divergence |
-
-Random scheduling still requests 60 steps per seed; the extra observations
-exercise successor and planted credentials after finalisation. Successful calls
-also passed implementation-produced VM transcript verification and rejection of
-a changed recorded read. Deadline mutation detection found one intended
-before-deadline divergence on both oracles; debit mutation detection found three
-intended full-balance divergences. A mutant driver's nonzero exit is expected;
-the mutation check and complete gate exit successfully only on detection.
-
-Additional exercised checks:
-
-- `src/Passport.agda` closure: checked, with no warning-gate diagnostics;
-  no new escape-hatch inventory matches in `src/Conformance`.
-- `Conformance.Main` MAlonzo build: passed.
-- Harness strict TypeScript check (`--noEmit --strict`, NodeNext): passed.
-- Repaired `account`, `control`, `faucet`, and existing `probe-block-time`
-  simulator artefacts compiled with `--skip-zk --feature-zkir-v3`.
-- Repaired TypeScript build, `test:unit`, `test:grants-offline` (121/121),
-  `test:recovery-offline`, and `test:recovery-sim`: passed. The last suite
-  exercised direct both-arm future plants, counter variants, two recoveries,
-  successor restamping, current/stale removal, and explicit authorised re-enrolment.
-
-Node/deployment and Rust cross-implementation checks were not performed.
-`WALLET_SEED` is absent, repaired generated directories contain no proving or
-verifier keys, and the required
-`signer-rs/target/debug/account-custody-signer` executable is absent.
-Simulator agreement is not proof-system, fee, node, or deployment evidence.
-
-### Contract-organisation scenario evidence (2026-10-14)
-
-The contract-organisation package passed the reader-entrypoint check and the
-compiled `Conformance.Main` consumer check. The compiled consumer was executed
-from `conformance/harness` with:
+From the formal repository root, build the model and run both comparators
+against the earlier source. Substitute your checkout path if it differs:
 
 ```sh
-../../../arc-passport-recovery-conformance/contract/node_modules/.bin/tsx \
-  recovery.ts --implementation source --variant both --only scenarios
+env LC_ALL=C.UTF-8 pagda --useUntracked false check src/Conformance/Main.agda -- \
+  --compile --compile-dir=_build/conformance --ghc-flag=-O0 +RTS -M3G -H1G -RTS
+export MODEL_BIN="$PWD/_build/conformance/Main"
+export IMPL_DIR="$(cd ../arc-passport-recovery-conformance/contract && pwd)"
+export RECOVERY_IMPLEMENTATION=source
+"$IMPL_DIR/node_modules/.bin/tsx" conformance/harness/recovery.ts \
+  --implementation source --variant both --only all --seeds 1,2,3,4,5 --steps 60
 ```
 
-Both variants passed all 12 scenarios (79 steps each): source/source had no
-divergence; source/corrected had exactly the two annotated divergences.
-This is scenario evidence for the reorganised model, **not** a repeat of the
-full pinned gate, a repaired-implementation run, or a new enrollment snapshot.
-The historical gate locks and results above were not overwritten.
+For the stamped-map repair, use its implementation directory and compare only
+against the corrected model:
 
-### Historical primitive-boundary refactor evidence
+```sh
+export IMPL_DIR="$PWD/.worktrees/recovery-authority-stamp/contract"
+export RECOVERY_IMPLEMENTATION=repaired
+"$IMPL_DIR/node_modules/.bin/tsx" conformance/harness/recovery.ts \
+  --implementation repaired --variant corrected --only all --seeds 1,2,3,4,5 --steps 60
+```
 
-Before the certified-transaction port, a temporary compiled consumer built an actual
-`AccountRecovery.Chain.makeTx` deposit certificate at round 0, with balance 10
-and deposit amount 3, then submitted that same certificate through `admission`:
+These manual runs do not validate pins. They cover the specification's
+[acceptance scenarios](recovery-specification.md#acceptance-scenarios),
+generated post-finalisation planted uses over one to three recoveries, and
+seeded interleavings with fresh planted-key requests. The source must agree
+with `source` and exhibit the annotated divergences against `corrected`; the
+repair must reject the planted key and agree with `corrected`.
 
-| Admission state | Before primitive extraction | After primitive extraction |
-|---|---|---|
-| Original build view | Accepted | Accepted |
-| State after the first deposit | Accepted | Rejected |
-| Only round changed to 1 | Accepted | Rejected |
-| Only balance changed to 11 | Accepted | Rejected |
-| Only encryption key changed | Accepted | Accepted |
+### Pinned repeatable gate
 
-Both accepted controls in the updated model ended at round 1 and balance 13.
-An independent run of the historical Compact VM's actual deposit transcript
-replayed against its original view to the exact final VM state, but rejected
-replay against its post-state: the recorded balance read was 10 and the current
-balance was 13. This exercises the hidden-read mismatch and its model correction;
-it is not a complete VM-to-Agda journal refinement or a node/proof-system test.
+Before enrollment or replay, run `unset IMPL_DIR MODEL_BIN RECOVERY_IMPLEMENTATION`
+if you used the manual commands above. The gate rejects these environment
+overrides even when its paths are supplied explicitly.
 
-The rebuilt `Conformance.Main` passed the scenario command above for both
-variants: 12/12 scenarios and 79 steps each, with no source/source divergences
-and exactly two annotated source/corrected divergences. The compiled
-`SmokeMain` also passed all seven checks across lock, balance and Merkle clients,
-including genuinely replayable balance transfers. No global replay prohibition
-was introduced. Historical enrollment locks were not changed.
+[`gate.mjs`](../conformance/harness/gate.mjs) takes explicit source, repaired,
+model, compiler and `pagda` paths. `run --pins LOCK.json` validates enrolled
+inputs, recompiles the implementation circuits in isolation, and runs the
+comparisons, monitors and mutation checks. With changed inputs, a reviewed
+`pin --repair-sha256 SHA256 --output NEW_LOCK.json` enrolls a **new** snapshot;
+the command refuses to overwrite a lock.
+
+The enrolled [`recovery-gate-lock.json`](../conformance/recovery-gate-lock.json)
+applies to its exact pre-port model binary, sources, tools, harness and
+implementation artefacts. It does not certify the current checkout or the
+current categorical-crypto pin. The archive records the [original gate setup and commands](https://github.com/input-output-hk/arc-passport-formal-spec/blob/ee3f03062c8a455bc321c4a3518380b642152237/docs/conformance-recovery.md#pinned-repeatable-gate)
+and the [completed run](https://github.com/input-output-hk/arc-passport-formal-spec/blob/ee3f03062c8a455bc321c4a3518380b642152237/docs/conformance-recovery.md#historical-exercised-package-results).
+
+The archived [pre-port monitor checks](https://github.com/input-output-hk/arc-passport-formal-spec/blob/ee3f03062c8a455bc321c4a3518380b642152237/docs/conformance-recovery.md#historical-runtime-monitor-verification)
+and [certified-transaction port checks](https://github.com/input-output-hk/arc-passport-formal-spec/blob/ee3f03062c8a455bc321c4a3518380b642152237/docs/conformance-recovery.md#certified-transaction-port-verification)
+are separate from the complete gate; neither reran or reenrolled it.
 
 ## Caveats
 
-- **Shared oracle.** As in the spike, hashing and curve arithmetic are the implementation's own.
 - **Bounded signer loops.** The bounds are 512 draws per nonce (two nonces for `recover_submit`) and 512 grinds.
 - **Build errors versus time refusal.** The model checks time at admission,
   after evaluating the body. A later body error therefore wins over a failed
@@ -673,85 +455,23 @@ was introduced. Historical enrollment locks were not changed.
   identity pending key. The last case fails the model's key check before
   admission, but the source checks time first. These examples are not an
   exhaustive classification over arbitrary represented states.
-- **Not modelled:**
-  - the `post_epoch` and `use_counter + 1` casts. In particular, submission at
-    epoch `2^32 − 1` can fail the source's `post_epoch` cast before challenge and
-    signature checks. A later finalisation failure does not make that initial
-    state unreachable;
-  - coin movements;
-  - `recovery_version`: a constant 1, which the harness asserts;
-  - the `recovery_phi` map shape beyond "empty or slots 1–4", which the harness also asserts.
-- **Oracle 2's Agda certificate still uses the model's journal.** The harness now
-  additionally obtains the implementation's `callProofDataTrace.publicTranscript`
-  on successful simulator calls. It runs the recorded VM program in verifying
-  mode against its initial query context, compares the complete replayed VM state
-  with the implementation's final state, and requires rejection after changing
-  the first recorded read. This is implementation-produced evidence, but it is
-  **not** a decoder from VM operations into Agda `Event`s, nor a proof that the
-  VM transcript refines the model journal. Aborted calls expose no completed
-  proof-data trace; their oracle remains verdict and unchanged-state comparison.
-- **Simulator, not chain.** Verdicts come from the compact-runtime simulator without proofs.
-  `[INFERENCE]` A node runs the same circuit logic, so its acceptance verdicts would match; proving
-  and fees are not exercised.
-- **Observation boundaries.** Historical source-versus-corrected comparison uses
-  the harness's `retained` projection. Repaired comparison observes only entries
-  stamped with the contract's current device epoch; it does not pretend retained
-  map cells were physically cleared. Neither projection is a verified refinement.
+- **Representation limits.** The slice omits coin movements. The harness asserts
+  `recovery_version = 1` and the restricted `recovery_phi` map shape.
+  See the [ledger primitive boundary](#ledger-primitive-boundary) for omitted
+  casts, curve interpretation, and ABI-width limits. `Custody.asField` checks
+  the little-endian hash bound at the source's `challenge as Field` cast,
+  so a changed binding can yield `challengeRange` before signature verification.
+- **Separate journals.** The Agda certificate uses a model journal. On success
+  the harness separately verifies the actual Compact VM transcript, compares
+  the full replayed VM state, and tests rejection of an altered recorded read.
+  Aborted calls provide no completed proof-data trace, so only verdict and
+  unchanged state are compared. Neither route authenticates native effects or
+  verifies a transcript-to-journal refinement.
+- **Simulator, not chain.** No proof generation, ZK verification, fee behaviour,
+  node admission, or deployment follows from simulator agreement. These
+  comparisons share the implementation's hashing and curve arithmetic.
+- **Observation boundaries.** The earlier source-versus-corrected comparison
+  masks retained pre-recovery entries at finalisation, but the rolled planted
+  entry still distinguishes the post-recovery states. The repair comparison
+  observes current-stamp entries. Neither projection is a verified refinement.
 
-## Historical attack evidence
-
-At Passport `5d12798321d3daba37b1da90162ee1468daf38a6`, an adversarial
-device `A`, enrolled at epoch 0, inserted `A@epoch 1, counter 0` through ordinary
-`add_device_with_jubjub`. A legitimate `recover_submit` (recovery key plus
-successor `S`) followed; after the deadline, `recover_finalise` succeeded.
-`A` then freshly signed `withdraw_unshielded_with_jubjub` at the current nonce:
-the implementation accepted and the balance fell from 1000 to 0. No forgery,
-signature replay or collision was required. This executed the
-[future-epoch counterexample](recovery-specification.md#reachable-future-epoch-counterexample)
-on real circuits. It is not a claim about the newer pinned-main target.
-
-The source-shaped model agreed throughout that six-step attack. The corrected
-model agreed through finalisation, then returned `unknownDevice` for the
-withdrawal while the implementation accepted; both comparison oracles detected
-the divergence. The retained-entry projection hid pre-recovery entries, so the
-remaining device difference was the freshly rolled planted entry
-`A@epoch 1, counter 1`, not merely retained storage.
-
-### Historical scenario observations
-
-These are observations at the historical source, not repaired-implementation
-results. The [acceptance table](recovery-specification.md#acceptance-scenarios)
-specifies the scenarios; `refused` denotes a chain-time assertion failure.
-The source-shaped model agreed on all 79 steps; the corrected model diverged
-only at the two planted-key uses in scenarios 5 and 11.
-
-| # | Scenario | Historical implementation observation |
-|---|---|---|
-| 1 | Valid submission, eligible finalisation, successor use | Submit and deadline finalisation accepted without a finalising signer; successor rotation/enrolment accepted; old owner `unknownDevice` |
-| 2 | Finalise before, at, after deadline | Deadline − 1 `refused`; deadline accepted; second recovery at deadline + 3600 accepted |
-| 3 | Cancel before finalise | Cancellation accepted; finalisation `noPending`; owner still authorises |
-| 4 | Cancel after deadline, before finalise | Cancellation at deadline + 10 accepted; finalisation `noPending` |
-| 5 | Finalise before old-device cancellation | Old owner `unknownDevice`; planted `A` passed authorisation and failed only on `noPending`, unlike the corrected model's `unknownDevice` |
-| 6 | Cancel then replay old submission | Verbatim replay `staleNonce`; fresh submission accepted |
-| 7 | Ordinary device use while pending | Rotation, withdrawal and enrolment accepted; pending preserved; finalisation accepted after nonce movement |
-| 8 | Publish session while pending | `recoveryPending` with full rollback; publication accepted after cancellation |
-| 9 | Wrong account, key, epoch, nonce, time bound | Foreign account `invalidRecoverySignature` / `challengeRange`; stranger recovery key or swapped successor `invalidRecoverySignature`; changed successor response `invalidSuccessorSignature`; raised `now_upper` `challengeRange`; `staleEpoch`; `staleNonce`; past bound `refused`; reused/identity successor recovery key `commitmentReused` / `identityKey`; identity successor `identityKey`; deadline overflow `overflow`; correct binding accepted |
-| 10 | Failed operation after tentative credential roll | `noPending`, `lastDevice`, `entryPresent`, `authorisingDevice`, `unknownDevice`, `insufficientBalance`, `phiEmpty`, `phiLength`, `phiSlot3`, `sessionZero`, `commitmentReused`, `identityKey`, `sessionReused`; state unchanged |
-| 11 | Future-epoch enrolment followed by recovery | Fresh old-key withdrawal accepted; corrected model `unknownDevice` |
-| 12 | Ordinary encryption-key rotation | Accepted before, during and after recovery |
-
-Foreign-account signatures, tampered calls and verbatim replays are supplied as
-raw calls rather than produced by the model wallet. Their comparison checks
-verdict and state, not signature generation. Wrong-account and changed-argument
-cases also expose the `challenge as Field` cast: an unground recomputed challenge
-can fail before signature verification. `Custody.asField` models the
-little-endian hash bound with `challengeRange` at the source cast position.
-`recover_finalise` reads no caller and takes no signature; the scenario therefore
-establishes no signer requirement, not independence from arbitrary caller contexts.
-
-The superseded pre-repair totals, original setup, duplicated attack transcripts,
-source-only inventory, design chronology and cost measurements are available in
-the [immutable original report](https://github.com/input-output-hk/arc-passport-formal-spec/blob/ee3f03062c8a455bc321c4a3518380b642152237/docs/conformance-recovery.md#historical-appendix-original-recovery-conformance-report).
-Its original random generator did not use planted credentials after recovery;
-the [pinned gate](#pinned-repeatable-gate) and
-[recorded package results](#historical-exercised-package-results) cover that use.

@@ -2,19 +2,9 @@
 
 open import Conformance.FullAccountTypes
 
--- Contract-level P5′ obligations, each for one full-account execution: what an
--- accepted recover_submit verified and installed, what an accepted
--- recover_finalise enacted, recover_cancel and recovery publication, and how
--- every entrypoint affects the pending record. A finalise guard alone does not
--- show where a pending record came from. provenance-step and empty-provenance
--- keep every flagged record matched, cell for cell, to the result of some
--- witnessed accepting submission computation; finalise-enacts-submission then
--- equates the enacted record with that one. This is endpoint matching, not a
--- history occurrence or an unchanged-since claim: those are established over
--- deployment-rooted traces in Passport.AccountRecoveryOccurrenceProperties. Local source
--- execution only: no ledger adoption, cryptographic law (P is uninterpreted),
--- guardian consent, quorum honesty, or timely cancellation by a live device.
--- Definitions: FullAccountRecoverySecurity; proofs: ...RecoverySecurityProof.
+-- Given pending-record provenance, finalisation enacts a record matching a
+-- successful submission computation. The match alone does not place that submission in this history.
+-- For the actual occurrence and intervening calls, see Passport.AccountRecoveryOccurrenceProperties.
 module Conformance.FullAccountRecoverySecurityProperties (P : Primitives) where
 
 import Conformance.FullAccount as Model

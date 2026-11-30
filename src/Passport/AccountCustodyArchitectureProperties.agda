@@ -2,12 +2,9 @@
 
 open import Relation.Binary.Definitions using (DecidableEquality)
 
--- Whole-architecture preservation, for each account–asset key in one ledger.
--- Only the passport-key relay laws are assumptions: concrete custody supplies
--- soundness, prompt accuracy, AnswersOnly, and CanAnswer. See the model in
--- AccountCustodyArchitecture and the implementation in its Proof module.
--- This is abstract finalized-event accounting, not native Midnight refinement,
--- asynchronous synchronization, or snapshot-progress (P12).
+-- For the supplied ledger authorization policy and complete finalized view,
+-- concrete custody discharges all four local accounting and query premises.
+-- The four passport-key relay laws remain assumptions about component behavior.
 module Passport.AccountCustodyArchitectureProperties
   (Account Asset TxId : Set)
   (_≟Account_ : DecidableEquality Account)

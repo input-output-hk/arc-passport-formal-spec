@@ -57,13 +57,10 @@ references are at base `b87ccbeb556ace4b28265f49f0310c384f287451`.
 | E6 | `contract/TOOLCHAIN-0.35.md` and `contract/infra/docker-compose.yml` identify the later localnet: node **2.1.0-rc.4**, indexer **4.4.0-rc.6-b5e6c809**, proof-server **9.0.0-rc.8**, with image digests and limited coinless execution evidence. That report expressly does not rerun the full grants/custody/recovery suites. It does not upgrade E5's attribution. |
 | E7 | Primary upstream ledger revision [`67f9f97246339539af0091c4d8c6bc5ab236a191`](https://github.com/midnightntwrk/midnight-ledger/tree/67f9f97246339539af0091c4d8c6bc5ab236a191), tag `ledger-9.1.0.0-rc.5`: `ledger-wasm/package.json` declares version `1.0.0-rc.5`; `ledger/src/construct.rs` partitions at checkpoints; `ledger/src/semantics.rs` applies guaranteed state then independently commits successful fallible segments; `ledger-wasm/src/tx.rs` exposes the result. [Fetched excerpts and response hashes](../conformance/ledger-primary-source-evidence.json) fix the source inspection. This is version-corresponding source, **not a demonstrated build provenance for E2's binary**. |
 
-The npm ledger package/metadata supplies no `gitHead`. E7 was successfully
-retrieved during this investigation, superseding the earlier HTTP-504 obstacle.
-Its package name is `@midnight/ledger-v9`, whereas the installed package is
-`@midnightntwrk/ledger-v9`; no reproducible source-to-WASM match is established.
-Binary observations below are attributed to the hashed E2 installation, not
-inferred from Rust source alone. Neither source inspection, API documentation
-nor sampled WASM behavior is an implementation-correctness proof.
+The npm metadata supplies no `gitHead`. E7 names `@midnight/ledger-v9`, whereas
+E2 installs `@midnightntwrk/ledger-v9`; no reproducible source-to-WASM match is
+established. Binary observations refer to the hashed E2 installation. Source
+inspection, API documentation and sampled WASM behavior do not prove refinement.
 
 ## The execution unit to adopt
 
@@ -244,16 +241,9 @@ categorical protocol's reachability theorem can be imported as a proof of A2–A
 
 ## Executed evidence and precise limits
 
-### Historical VM-only smoke
-
-The 2026-11-06 [smoke result](../conformance/ledger-adoption-evidence.json)
-executed the generated constructor and two `deposit_unshielded` calls, then
-replayed and partitioned their real transcripts. Balances were `0 → 7 → 18`,
-rounds `0 → 1 → 2`, and both 34/38-operation transcripts were wholly guaranteed.
-Stale/reversed replay failed with a read mismatch; a bounded overflow was refused
-locally. Host-supplied caller/time fields were retained. That run did **not**
-execute `wellFormed`, `LedgerState.apply`, proofs or a node. Its two earlier
-fixture corrections remain recorded. The following is new, separate evidence.
+The [VM-only replay check](../conformance/ledger-adoption-evidence.json) exercised
+constructor and deposit transcripts, including stale-read rejection. It did not
+run `wellFormed`, `LedgerState.apply`, proofs or a node.
 
 ### Partition and application diagnostics
 
@@ -406,15 +396,11 @@ ledger rollback observations.
 ### Current platform and full-validation blocker
 
 The [platform probe](../conformance/harness/ledger-platform-probe.mjs) and
-[unaltered command evidence](../conformance/ledger-platform-evidence.json)
-replace the old “no running stack” observation with a fresh setup investigation.
-Docker worked; the default ports 9944/8088/6300 were initially closed, and the
-exact E6 images were already cached. No new executable image was downloaded.
-An isolated fresh **`--dev`** authority node on port 19945 started successfully:
-`system_version = 2.1.0-1b2b31c7`, runtime spec 2001000/transaction 4, best
-block 2 after 15 seconds. Its finalized head was still genesis at that observation.
-This proves a local node can run, not that any Passport transaction was submitted
-or finalized. The earlier non-authority launch remained at genesis.
+[command evidence](../conformance/ledger-platform-evidence.json) record an
+isolated `--dev` authority node on port 19945 using a cached E6 image:
+`system_version = 2.1.0-1b2b31c7`, runtime spec 2001000/transaction 4.
+The best head reached block 2 while the finalized head was still genesis.
+This shows local node startup, not Passport submission or finality.
 
 Two independent proof paths were attempted:
 
@@ -433,18 +419,11 @@ probe returned HTTP 403, “Approval required”, suggesting `sbx policy approva
 The user explicitly chose **Keep access blocked**. No further fetch, approval
 bypass or policy change is part of this investigation.
 
-Thus full validation is **BLOCKED at trusted proving material/key generation**.
-A generated Passport verifier key, real contract/native proofs, an authenticated
-deployment and a fee-balanced/funded transaction have not been supplied or
-constructed. An indexer was not started after the prerequisite failed. Merely
-starting one, or receiving a `VerifiedTransaction` with three checks disabled,
-cannot fill that gap. A version-compatible, approved source of proving material
-is needed before these later stages can be attempted honestly.
-
-All containers created by the probes were removed; cleanup command statuses are
-recorded. No existing chain, user keys, source implementation or sandbox policy
-was changed. This worktree is retained because the full-validation criterion
-was not achieved.
+Full validation is **BLOCKED at trusted proving material/key generation**.
+A version-compatible, approved source of proving material is needed to produce
+Passport keys and real contract/native proofs. Authenticated deployment and a
+fee-balanced/funded transaction remain unestablished; a `VerifiedTransaction`
+with three checks disabled cannot supply them.
 
 ### Reproduction and remaining obligations
 
@@ -456,22 +435,16 @@ node --import /Users/andre/IOHK/arc-passport/.worktrees/formal-correspondence-ma
   --output=conformance/ledger-partial-execution-evidence.json
 ```
 
-`FULL_IMPL_DIR` selects the existing pinned implementation. The explicit
-`--diagnostic-apply` switch acknowledges the disabled-check boundary. Evidence
-contains source/tool/artifact hashes, runner/helper hashes, complete final-run
-outcomes and earlier development-run failures/corrections as `previousAttempts`.
-No receipt was hand-edited. No Agda check or new Agda bridge is claimed.
+`FULL_IMPL_DIR` selects the pinned implementation. `--diagnostic-apply`
+acknowledges the disabled-check boundary. The evidence records
+source/tool/artifact and runner/helper hashes and complete outcomes.
 
-The platform probe was run with `--isolated-stack
---output=conformance/ledger-platform-evidence.json` before the user kept SRS
-access blocked. **Do not rerun it under that decision:** it starts the prover
-and attempts those downloads. Use its captured evidence until access is
-explicitly reopened.
+The platform probe used `--isolated-stack
+--output=conformance/ledger-platform-evidence.json`. **Do not rerun it while
+access is blocked:** it starts the prover and attempts those downloads. Use
+the captured evidence until access is explicitly reopened.
 
-Before asserting full adoption correspondence, A1–A6 must still be independently
-justified (or explicitly approved as trusted assumptions), the complete-call
-projection must cover every intervening account mutation, and the existing
-cryptographic/opening premises must still hold. No candidate assumption has been
-approved by these tests. The completed investigation establishes finite partition
-and disabled-validation application facts; the requested authenticated
-full-application claim remains blocked.
+Full adoption still requires independent justification or explicit approval
+of A1–A6, a complete-call projection covering every intervening account
+mutation, and the existing cryptographic/opening premises. The diagnostics
+discharge none of those obligations.
