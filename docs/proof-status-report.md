@@ -1,16 +1,28 @@
 # Passport proof status report
 
-Scope: Passport [`fc19e471536febb2133f20e817847251622dcdf5`](https://github.com/midnightntwrk/passport/tree/fc19e471536febb2133f20e817847251622dcdf5).
+This is the prose inventory of checked claims and their limits. The full-account source target is Passport [`fc19e471536febb2133f20e817847251622dcdf5`](https://github.com/midnightntwrk/passport/tree/fc19e471536febb2133f20e817847251622dcdf5); the abstract finalized-ledger/custody model and earlier corrected recovery slice have distinct boundaries below. [`Passport.agda`](../src/Passport.agda) is the source entrypoint, [security properties](security-properties.md) records the proposed promises, and [conformance testing](conformance-testing-plan.md) owns comparison coverage and reproduction.
 
 ## Current state
 
-The proof inventory below is covered by the integrated Agda entrypoint check. Change-description durability and encryption binding are not established, and the pinned implementation admits concrete counterexamples. The checked results are local source-execution proofs, not end-to-end proofs of the top-level security promises.
+The proof inventory is covered by the integrated Agda entrypoint check. It includes abstract finalized-ledger and custody/architecture results, pinned full-account local source-execution results, and earlier recovery-admission results; none establishes the top-level promises for a deployed Passport implementation. Change-description durability and encryption binding are not established, and the pinned implementation admits concrete counterexamples.
 
 ## Proof inventory
 
+### Finalized-ledger accounting and replay
+
+The [finalized-ledger statements](../src/Passport/FinalizedLedgerProperties.agda) prove exact per-account/asset transfer and fee accounting, prefunding of aggregated gross debits, whole-state rejection preservation, and accepted-identifier replay exclusion through intervening finalized steps. Finality and indivisible acceptance are model boundaries; authorization is a supplied decidable policy over the whole transaction and prestate. This is neither native Midnight adoption/refinement nor a cryptographic device/grant authorization theorem; identifier freshness does not exclude a differently identified transaction with similar contents. See the [ledger scope](finalized-ledger.md).
+
+### Custody and architecture preservation of value
+
+The [custody statements](../src/Passport/AccountCustodyProperties.agda) check claimed event outcomes against the finalized ledger and derive exact account/asset-qualified reporting, discharging `Sound`, `PromptlyAccurate`, `AnswersOnly`, and `CanAnswer`. The [architecture theorem](../src/Passport/AccountCustodyArchitectureProperties.agda) derives preservation of value with the four passport-key relay premises `ForwardsQuery`, `ForwardsAnswer`, `NoInvention`, and `Responsive` still explicit. It assumes a complete authoritative finalized view, not a stale or partial wallet cache. `EventuallyAccurate` provides a value-neutral continuation with an enabled exact answer, possibly with no steps: may-liveness, not progress on every fair execution. This does not establish P12 snapshot/completeness reporting or synchronization; see the [custody scope](account-custody.md).
+
+### Local execution and history framework
+
+The [full-account wrapper properties](../src/Conformance/FullAccountProperties.agda) establish determinism and rejection atomicity structurally from the evaluator, plus conditional stale-record guard results. [Lifecycle induction rules](../src/Midnight/ContractDSL/LifecycleProperties.agda) are generic and conditional, not discharged Passport invariants by themselves. [`AccountLifecycle`](../src/Passport/AccountLifecycle.agda) supplies deployment-rooted finite local histories of known runtime calls, including refusals, with fixed account identity and supplied time/caller/coin witnesses. It imposes no monotone-time, witness-honesty, cryptographic, fairness or native-admission policy. Its `Transition` is not the earlier slice's delayed certified-transaction admission relation.
+
 ### Composed local transaction safety
 
-The [transaction-safety theorem](../src/Passport/TransactionSafetyProperties.agda) classifies actual accepted runtime withdrawals into device/grant authorization, retains the exact source request and enforces intended grant scope plus the issuance cap including the current spend under explicit opening-agreement premises. It composes immediate device and historical symbolic-grant replay guarantees at their distinct boundaries, with exact-request provenance conditional on same-history token availability and trace agreement; cryptographic realization and ledger-adoption P11 remain open.
+The [transaction-safety theorem](../src/Passport/TransactionSafetyProperties.agda) classifies actual committed local runtime withdrawals into device/grant authorization across all schemes and destinations, retaining the exact source dispatcher request. The grant branch enforces intended policy and the issuance cap including the current spend; policy openings, relevant object/caller opening agreement, historical spent-opening agreement and current-spend opening agreement are distinct explicit premises. It composes immediate device consumed-credential refusal under actual entry separation with historical same-issuance symbolic-grant replay exclusion under relevant request binding. Exact-request provenance additionally requires the same joint history's contract projection, required-token availability and identity-view trace agreement. “Committed” here means successful local execution, not ledger adoption: concrete cryptographic realization, authenticated value/effect correspondence, arbitrary-history device replay and full adoption-level P11 remain open.
 
 ### Canonical commitment serialization
 
@@ -18,7 +30,7 @@ The [encoding proofs](../src/Passport/CommitmentEncodingProperties.agda) establi
 
 ### Symbolic signature provenance
 
-The generic [symbolic signing](../src/Midnight/ContractDSL/SymbolicSigningProperties.agda) and [adversarial-history](../src/Midnight/ContractDSL/AdversarialLifecycleProperties.agda) proofs trace available tokens to attacker-controlled keys or approved honest issuance, with request-level provenance conditional on relevant encoding agreement. The [source binding](../src/Conformance/FullAccountSignatureBindingProperties.agda) and [account dispatcher bridge](../src/Passport/AccountRequestDispatchProperties.agda) connect this model to actual request extraction, but do not prove concrete cryptographic security or human consent.
+The generic [symbolic signing](../src/Midnight/ContractDSL/SymbolicSigningProperties.agda) and [adversarial-history](../src/Midnight/ContractDSL/AdversarialLifecycleProperties.agda) proofs establish persistence and trace available/required tokens to attacker-controlled keys or approved honest issuance. Approval is a trusted abstract input, compromise is permanent, and issued tokens remain available for replay; constructing a token does not prove its availability. The encoder need not be injective, so request-level provenance additionally requires trace-scoped relevant issuance agreement (`IssuedAgreement`). The [source binding](../src/Conformance/FullAccountSignatureBindingProperties.agda), [account dispatcher bridge](../src/Passport/AccountRequestDispatchProperties.agda) and [account provenance statements](../src/Passport/AccountSecurityProperties.agda) connect this ideal interpretation to actual source requests and verification gates, including refused calls containing valid signatures. They do not prove native cryptographic security, live authority by themselves, or human/UI consent.
 
 ### Device authorization and bootstrap
 
@@ -80,6 +92,14 @@ The [grant replay proofs](../src/Passport/GrantReplayProperties.agda) derive str
 
 [Outsider-history proofs](../src/Passport/OutsiderPreservationProperties.agda) show that accepted permissionless deposits and refused attempts preserve stored authority/recovery resources and enrolled device membership. They account exactly for deposit round consumption and explicitly exclude successful bootstrap and finalisation, so they are not availability or liveness proofs.
 
+### Local VM and representation results
+
+The [VM statements](../src/Conformance/VMProperties.agda) establish interpreter/DSL journal and program admission/soundness, opcode codec roundtrips, and typed map/set correspondence under equality-preserving encoding within the declared key type. These are local primitive results, not whole-circuit lowering, native WASM/compiler refinement, gas/cache correctness or authentication of external asset effects.
+
+### Earlier corrected recovery admission
+
+The [recovery authority statements](../src/Conformance/RecoveryAuthority.agda) exclude a fixed set of compromised device keys after an actual accepted corrected finalisation through finite subsequent admission traces, including rejection and stale-build-view replay. They require key-entry separation across epochs/counters, a safe pending successor and a separate `TracePolicy`: even rejected transactions must exclude compromised-key enrolments and use uncompromised recovery successors. This policy is a theorem hypothesis, not a restriction enforced by admission; the old device set may be unsafe before finalisation. The [execution statements](../src/Conformance/RecoveryExecution.agda) add guard-premised positive recovery/rotation, local submission provenance, deadline, cancellation, replay and rejection results. The initial ledger is post-bootstrap; deployment reachability, whole-history cancelled-submission provenance, grant-authority exclusion, cryptographic realization and native refinement are not established. See [historical scope and pins](conformance-recovery.md#checked-formal-scope); these results do not transfer to the pinned full-account `Transition`.
+
 ## Remaining assurance obligations
 
 ### Concrete cryptographic realization
@@ -96,7 +116,7 @@ The [ledger-adoption boundary](ledger-adoption-boundary.md) retains six unapprov
 
 ### Snapshot-aware reporting
 
-The accounting invariant is a P12 precursor, not `SnapshotSound` or `SnapshotProgress`. Those require snapshot/completeness-aware report semantics, authenticated movement and fee accounting, and a synchronization model with explicit progress assumptions.
+The local unshielded accounting invariant and abstract finalized-ledger/custody theorem are P12 precursors, not `SnapshotSound` or `SnapshotProgress`. Those require snapshot/completeness-aware report semantics, authenticated movement and fee correspondence for the implementation, and a synchronization model with explicit progress assumptions.
 
 ### Crash-safe recoverability
 
@@ -154,4 +174,4 @@ The [native application diagnostics](ledger-adoption-boundary.md) reject a sourc
 
 ### Execution evidence is broader than a proof of refinement
 
-Current native/model correspondence evidence covers all 53 entrypoints with 243 observations and no mismatches, including all 18 withdrawal branches and zero-spend, cumulative-cap and reissuance boundaries. These are exercised correspondence checks, not a universal compiler-refinement theorem, ZK proof or on-chain inclusion result.
+The [full-account comparison](conformance-testing-plan.md#exercised-evidence) covers all 53 entrypoints with 243 observations and no mismatches, including all 18 withdrawal branches and zero-spend, cumulative-cap and reissuance boundaries. These are finite exercised correspondence checks, not a universal compiler-refinement theorem, ZK proof or on-chain inclusion result.

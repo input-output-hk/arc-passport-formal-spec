@@ -466,28 +466,14 @@ established by this monitor.
 
 ### Historical runtime monitor verification
 
-Before the certified-transaction port, the uncommitted runtime-monitor package passed:
-
-- `Passport.agda` closure and compiled `Main`; the warning gate and zero
-  escape-hatch baseline remained unchanged.
-- The documented native-library build, typed Haskell consumer and linked static
-  and shared C consumers: model agreement/disagreement, serialization, frozen
-  admission, malformed input, backend errors, callback isolation and ownership.
-- Real signed-rotation and recovery-submission Haskell checks through the
-  implementation crypto backend, for both source and repaired implementations.
-- Source/source and repaired/corrected monitor runs: 114 checks each, including
-  14 serialized fixture roundtrips and 10 frozen replay cases per run.
-- The standalone fixture consumer on a serialized signed-rotation case;
-  both actual-result conformance and supplied expected result matched.
-- Historical source scenarios with the migrated monitor: 12/12 and 79 steps for
-  each variant; zero source/source discrepancies and exactly the two annotated
-  source/corrected discrepancies.
-- Strict harness TypeScript checking and gate-script syntax checking.
-
-The tests retain the effects-authentication negative control above. The full
-historical pinned gate was **not** rerun or reenrolled. Its inventory now includes
-the monitor and native consumers; changed inputs/schema require explicit
-reviewed enrollment to a new lock filename. Historical locks were not changed.
+Before the certified-transaction port, the uncommitted monitor package passed
+114 checks for each source/source and repaired/corrected run, including 14
+serialized fixture roundtrips and 10 frozen replay cases per run. Native Haskell,
+static/shared C consumers, real signed rotation/submission, the fixture consumer,
+strict harness TypeScript and gate-script syntax checks also passed.
+The [port verification](#certified-transaction-port-verification) records the
+newer checks. Neither run reenrolled or reran the full historical pinned gate;
+changed inputs/schema require reviewed enrollment to a new lock filename.
 
 ## Pinned repeatable gate
 
@@ -498,6 +484,12 @@ compiler installation, runtime/dependency tree, Node binary, seeds, and settings
 Enrollment additionally records the model binary, formal sources/build inputs,
 Agda tooling, generated contract artefacts, and every harness source. HEAD alone
 does not identify the uncommitted repair.
+
+The source baseline adds signer-randomness injection to Passport `5d127983`:
+`1bff2a5` adds `sign(challenge, useCounter, draw)` and
+`randomJubjubScalar(draw32)`; `7d21a27` adds
+`signRecoverSubmit(recovery, successor, build, fields, draw = randomJubjubScalar)`,
+drawing the recovery nonce before the successor nonce. Defaults are unchanged.
 
 The repaired dependency snapshot was installed with `npm ci --ignore-scripts`
 in its `contract/` directory. Historical and repaired installed dependency trees
@@ -706,218 +698,60 @@ was introduced. Historical enrollment locks were not changed.
   stamped with the contract's current device epoch; it does not pretend retained
   map cells were physically cleared. Neither projection is a verified refinement.
 
-## Historical appendix: original recovery conformance report
+## Historical attack evidence
 
-This appendix preserves the **pre-repair, pre-gate measurements and setup**.
-Its 379-step totals, static random annotations, source-only inventory, and cost
-figures do not describe the current package. Use
-[the pinned gate](#pinned-repeatable-gate) and
-[historical results](#historical-exercised-package-results) above for recorded execution.
+At Passport `5d12798321d3daba37b1da90162ee1468daf38a6`, an adversarial
+device `A`, enrolled at epoch 0, inserted `A@epoch 1, counter 0` through ordinary
+`add_device_with_jubjub`. A legitimate `recover_submit` (recovery key plus
+successor `S`) followed; after the deadline, `recover_finalise` succeeded.
+`A` then freshly signed `withdraw_unshielded_with_jubjub` at the current nonce:
+the implementation accepted and the balance fell from 1000 to 0. No forgery,
+signature replay or collision was required. This executed the
+[future-epoch counterexample](recovery-specification.md#reachable-future-epoch-counterexample)
+on real circuits. It is not a claim about the newer pinned-main target.
 
-### Original result
+The source-shaped model agreed throughout that six-step attack. The corrected
+model agreed through finalisation, then returned `unknownDevice` for the
+withdrawal while the implementation accepted; both comparison oracles detected
+the divergence. The retained-entry projection hid pre-recovery entries, so the
+remaining device difference was the freshly rolled planted entry
+`A@epoch 1, counter 1`, not merely retained storage.
 
-**The implementation at `5d12798` accepts the old key after finalisation.** An adversarial
-device `A`, enrolled at epoch 0, enrols the entry `A@epoch 1, counter 0` through ordinary
-`add_device_with_jubjub`. A legitimate `recover_submit` (recovery key plus successor `S`)
-follows, the simulator clock passes the deadline, and `recover_finalise` succeeds. `A` then
-signs a fresh `withdraw_unshielded_with_jubjub` at the current nonce, and the implementation
-accepts it: the balance goes from 1000 to 0. This needs no forgery, replay or collision. It is the
-[future-epoch counterexample](recovery-specification.md#reachable-future-epoch-counterexample), executed on the real
-circuits.
+### Historical scenario observations
 
-- **Source-shaped model:** agrees with the implementation on every step. Twelve scenarios
-  (79 steps) plus seeds 1–5 × 60 random steps give 379/379 steps on both oracles.
-- **Corrected model:** diverges on exactly the two annotated steps and agrees on the other
-  377. It admits legitimate recovery: scenarios 1, 2, 7 and 12 finalise and then let the
-  successor authorise.
-- **Mutation check:** dropping the deadline guard `timeAtLeast pending_not_before` from the
-  model is reported on both oracles (finalising at deadline − 1). The spike's debit mutation
-  is still detected too. Both mutations are reverted.
-- **Model bugs found:** none. One modelling gap surfaced and was closed: the
-  `challenge as Field` cast aborts on challenges that were never ground (historical design note 3 below).
+These are observations at the historical source, not repaired-implementation
+results. The [acceptance table](recovery-specification.md#acceptance-scenarios)
+specifies the scenarios; `refused` denotes a chain-time assertion failure.
+The source-shaped model agreed on all 79 steps; the corrected model diverged
+only at the two planted-key uses in scenarios 5 and 11.
 
-#### Original attack scenario, verbatim
+| # | Scenario | Historical implementation observation |
+|---|---|---|
+| 1 | Valid submission, eligible finalisation, successor use | Submit and deadline finalisation accepted without a finalising signer; successor rotation/enrolment accepted; old owner `unknownDevice` |
+| 2 | Finalise before, at, after deadline | Deadline − 1 `refused`; deadline accepted; second recovery at deadline + 3600 accepted |
+| 3 | Cancel before finalise | Cancellation accepted; finalisation `noPending`; owner still authorises |
+| 4 | Cancel after deadline, before finalise | Cancellation at deadline + 10 accepted; finalisation `noPending` |
+| 5 | Finalise before old-device cancellation | Old owner `unknownDevice`; planted `A` passed authorisation and failed only on `noPending`, unlike the corrected model's `unknownDevice` |
+| 6 | Cancel then replay old submission | Verbatim replay `staleNonce`; fresh submission accepted |
+| 7 | Ordinary device use while pending | Rotation, withdrawal and enrolment accepted; pending preserved; finalisation accepted after nonce movement |
+| 8 | Publish session while pending | `recoveryPending` with full rollback; publication accepted after cancellation |
+| 9 | Wrong account, key, epoch, nonce, time bound | Foreign account `invalidRecoverySignature` / `challengeRange`; stranger recovery key or swapped successor `invalidRecoverySignature`; changed successor response `invalidSuccessorSignature`; raised `now_upper` `challengeRange`; `staleEpoch`; `staleNonce`; past bound `refused`; reused/identity successor recovery key `commitmentReused` / `identityKey`; identity successor `identityKey`; deadline overflow `overflow`; correct binding accepted |
+| 10 | Failed operation after tentative credential roll | `noPending`, `lastDevice`, `entryPresent`, `authorisingDevice`, `unknownDevice`, `insufficientBalance`, `phiEmpty`, `phiLength`, `phiSlot3`, `sessionZero`, `commitmentReused`, `identityKey`, `sessionReused`; state unchanged |
+| 11 | Future-epoch enrolment followed by recovery | Fresh old-key withdrawal accepted; corrected model `unknownDevice` |
+| 12 | Ordinary encryption-key rotation | Accepted before, during and after recovery |
 
-Source-shaped model:
+Foreign-account signatures, tampered calls and verbatim replays are supplied as
+raw calls rather than produced by the model wallet. Their comparison checks
+verdict and state, not signature generation. Wrong-account and changed-argument
+cases also expose the `challenge as Field` cast: an unground recomputed challenge
+can fail before signature verification. `Custody.asField` models the
+little-endian hash bound with `challengeRange` at the source cast position.
+`recover_finalise` reads no caller and takes no signature; the scenario therefore
+establishes no signer requirement, not independence from arbitrary caller contexts.
 
-```
-── scenario 11/12 future-epoch-attack [source]: Future-epoch enrolment followed by recovery
-  #01 t=T0+0       deposit 1000                                               impl=ok                             model=ok                             O1=agree  O2=accept
-  #02 t=T0+0       owner enrols adversary device A (epoch 0, counter 0)       impl=ok                             model=ok                             O1=agree  O2=accept
-  #03 t=T0+0       A enrols the dormant entry A@epoch 1, counter 0            impl=ok                             model=ok                             O1=agree  O2=accept
-  #04 t=T0+0       recover_submit: recovery key + successor S co-sign         impl=ok                             model=ok                             O1=agree  O2=accept
-  #05 t=T0+87000   recover_finalise at the deadline                           impl=ok                             model=ok                             O1=agree  O2=accept
-  #06 t=T0+87000   A signs withdraw 1000 at the current nonce (epoch 1, counter 0) impl=ok                             model=ok                             O1=agree  O2=accept
-  PASS future-epoch-attack
-```
-
-Corrected model:
-
-```
-── scenario 11/12 future-epoch-attack [corrected]: Future-epoch enrolment followed by recovery
-  #01 t=T0+0       deposit 1000                                               impl=ok                             model=ok                             O1=agree  O2=accept
-  #02 t=T0+0       owner enrols adversary device A (epoch 0, counter 0)       impl=ok                             model=ok                             O1=agree  O2=accept
-  #03 t=T0+0       A enrols the dormant entry A@epoch 1, counter 0            impl=ok                             model=ok                             O1=agree  O2=accept
-  #04 t=T0+0       recover_submit: recovery key + successor S co-sign         impl=ok                             model=ok                             O1=agree  O2=accept
-  #05 t=T0+87000   recover_finalise at the deadline                           impl=ok                             model=ok                             O1=agree  O2=accept
-  #06 t=T0+87000   A signs withdraw 1000 at the current nonce (epoch 1, counter 0) impl=ok                             model=fail unknownDevice             O1=DIVERGE (verdict model=fail unknownDevice; state round: model=6 impl=7; authNonce: model=3 impl=4; devices: model=["a8a9bf432ca72296e48d800a5a19d4809b3592cf61db79d8003108e93bd4c578"] impl=["2cc40677d15a7f3e6a00766b54c44ee9048bd553c682da34836eb7dafd1e0449","a8a9bf432ca72296e48d800a5a19d4809b3592cf61db79d8003108e93bd4c578"]; balances: model=[["e85edf1550ba9bad7a64eb1360f6b0a3f4abf42910abb9e80385d0389bc9bd4e","1000"]] impl=[["e85edf1550ba9bad7a64eb1360f6b0a3f4abf42910abb9e80385d0389bc9bd4e","0"]])  O2=REJECT  [expected divergence ✓]
-  PASS future-epoch-attack
-```
-
-The corrected run's device diff shows `2cc4…`, `A@epoch 1, counter 1`, which the seam inserted
-when it rolled the planted entry. The projection described below already hides the
-retained pre-recovery entries, so the remaining difference is exactly the old key's new
-authority.
-
-Summary lines of the full run (`tsx recovery.ts --seeds 1,2,3,4,5 --steps 60`):
-
-```
-RESULT [source]: PASS — scenarios 12/12 as annotated (79 steps, 0 divergent, 0 of them annotated); random seeds 1,2,3,4,5: 300/300 steps agree on both oracles; 12740 primitive round trips; wall 27.5s
-RESULT [corrected]: PASS — scenarios 12/12 as annotated (79 steps, 2 divergent, 2 of them annotated); random seeds 1,2,3,4,5: 300/300 steps agree on both oracles; 12706 primitive round trips; wall 26.4s
-```
-
-### Original per-scenario measurements
-
-The scenarios are [the specification's acceptance table](recovery-specification.md#acceptance-scenarios). "impl" is the implementation's verdict
-on the step that carries the row's observation. Each scenario also checks that this verdict is the
-one the row requires. `refused` means a chain-time assert failed.
-
-| # | Scenario | Observation (impl) | Source-shaped | Corrected |
-|---|---|---|---|---|
-| 1 | Valid submission, eligible finalisation, successor use | submit ok; finalise at the deadline ok (no signer); `S` rotates and enrols ok; old owner `unknownDevice` | 5/5 agree | 5/5 agree |
-| 2 | Finalise before, at, after deadline | deadline − 1 `refused`; deadline ok; a second recovery finalised at deadline + 3600 ok | 5/5 | 5/5 |
-| 3 | Cancel before finalise | cancel ok; finalise `noPending`; owner still authorises | 4/4 | 4/4 |
-| 4 | Cancel after deadline, before finalise | cancel at deadline + 10 ok (no deadline check); finalise `noPending` | 3/3 | 3/3 |
-| 5 | Finalise before old-device cancellation | old owner cancel `unknownDevice`; **old device `A` passes the seam through its planted entry** and fails only on `noPending` | 6/6 | 5/6: step 6 diverges as annotated (`unknownDevice`) |
-| 6 | Cancel then replay old submission | verbatim replay `staleNonce`; fresh submission ok | 4/4 | 4/4 |
-| 7 | Ordinary device use while pending | rotate, withdraw and enrol while pending all ok; pending kept; finalise ok with a moved nonce | 6/6 | 6/6 |
-| 8 | Publish session while pending | `recoveryPending`, full rollback; after cancel, publish ok | 4/4 | 4/4 |
-| 9 | Wrong account, key, epoch, nonce, time bound | foreign account `invalidRecoverySignature` / `challengeRange`; stranger recovery key and swapped successor `invalidRecoverySignature`; altered successor response `invalidSuccessorSignature`; raised `now_upper` `challengeRange`; `staleEpoch`; `staleNonce`; past bound `refused`; reused / identity successor recovery key `commitmentReused` / `identityKey`; identity successor `identityKey`; deadline overflow `overflow`; correct binding ok | 15/15 | 15/15 |
-| 10 | Failed operation after tentative credential roll | `noPending`, `lastDevice`, `entryPresent`, `authorisingDevice`, `unknownDevice`, `insufficientBalance`, `phiEmpty`, `phiLength`, `phiSlot3`, `sessionZero`, `commitmentReused`, `identityKey`, `sessionReused`, each after the seam rolled the entry; state unchanged | 16/16 | 16/16 |
-| 11 | Future-epoch enrolment followed by recovery | **old key's withdraw accepted** | 6/6 | 5/6: step 6 diverges as annotated (`unknownDevice`) |
-| 12 | Ordinary encryption-key rotation | rotation ok before, during and after recovery | 5/5 | 5/5 |
-
-Seeded runs: seeds 1–5 × 60 steps, with a veto window drawn per seed (93 990 s – 407 144 s).
-The steps mix deposits, withdrawals, enrolment, future-epoch planting, removal, rotation,
-stale counters, stranger signatures, publication (valid, malformed, and while pending), submission
-(valid, stale nonce, stranger, past bound), replay, cancel, and finalisation just before and
-at/after the deadline. Across the five seeds, 14 finalisations succeed, 5 are refused before
-the deadline, and 25 find nothing pending. Both models agreed on these original 300 steps;
-the original generator did not attempt planted credentials after recovery.
-
-### Original reproduction setup (historical only)
-
-These commands record the earlier checkout/setup, not current gate instructions.
-For new checkouts, repository guidance requires worktrees inside `.worktrees`.
-Current repaired setup uses the explicit path/mode commands above and below.
-
-1. **Implementation revision.** `../arc-passport` is the `input-output-hk` fork and lacks the commit, so fetch it by hash
-   without adding a remote, then create the worktree:
-   ```
-   git -C ../arc-passport fetch https://github.com/midnightntwrk/passport.git 5d12798321d3daba37b1da90162ee1468daf38a6
-   git -C ../arc-passport worktree add ../arc-passport-recovery-conformance -b recovery-conformance 5d12798321d3daba37b1da90162ee1468daf38a6
-   ```
-   Branch `recovery-conformance` adds two commits on top, both made with `git commit --no-gpg-sign`. They make
-   the nonce draws injectable and leave the defaults unchanged:
-   - `1bff2a5`: the spike's `85f5db4`, cherry-picked: `sign(challenge, useCounter, draw)` and
-     `randomJubjubScalar(draw32)`.
-   - `7d21a27`: `signRecoverSubmit(recovery, successor, build, fields, draw = randomJubjubScalar)`,
-     which draws the recovery nonce first and then the successor nonce.
-2. **Compile and gate.** In `contract/`: `npm install`, then
-   `compactc --skip-zk --feature-zkir-v3 contracts/X.compact contracts/managed/X` for `account`,
-   `control` and `faucet`. The compiler is the spike's 0.33.0-rc.2, and the pins are unchanged at this revision.
-   The offline suites passed before and after the two commits:
-   - `test:unit`, `test:recovery-offline`, `test:recovery-sim`: PASS.
-   - `test:grants-offline`: 121 passed.
-
-   `test:crossimpl-offline` cannot run on this machine: it needs the Rust signer binary
-   (`signer-rs/target/debug/…`), and there is no `cargo`.
-3. **Model.**
-   `pagda --useUntracked false check src/Conformance/Main.agda -- --compile --compile-dir=_build/conformance --ghc-flag=-O0 +RTS -M3G -H1G -RTS`
-4. **Harness**, run from `conformance/harness/` with `<worktree>/contract/node_modules/.bin/tsx`:
-   - `recovery.ts [--variant source|corrected|both] [--only scenarios|random] [--seeds 1,2,3] [--steps 40]`
-   - `main.ts --seed N --steps N`: the custody run of the spike, now at `5d12798`.
-   - `mutation.ts deadline` and `mutation.ts debit`.
-
-   `IMPL_DIR` defaults to `../arc-passport-recovery-conformance/contract`.
-
-### Original model and harness inventory
-
-This records the historical layout. The current checker split and interfaces
-are described in [Runtime transition monitor](#runtime-transition-monitor).
-
-| File | Role |
-|---|---|
-| `src/Conformance/Primitives.agda` | Crypto record. Adds `Bytes64`, `zero32`, the add/remove/rotate/publish/cancel/submit challenges, and `fieldOrder` |
-| `src/Conformance/Decidable.agda` | `via`: decidable equality along an encoding with a partial left inverse (stdlib `via-injection`). Keeps `Op`/`Name`/argument equality linear in size |
-| `src/Conformance/AccountLedger.agda` | State extended with `enc_key`, `recovery_pk`, `recovery_phi` (`nothing` or the four slots), `recovery_phi_len`, `recovery_session`, `recovery_wrap`, `pending_*` and `veto_window`. New reads and writes with `Uint<8/32/64>` bounds. `Finalisation` (`sourceShaped`, `corrected`) selects `install` = `installSuccessor` (`devices.insert` plus `device_count = 1`) or `replaceDevices` |
-| `src/Conformance/Custody.agda` | Assertion codes, the seam `authorise` (`require_authorised_with_jubjub`), `requireLive` (`require_live_jubjub_point`), `asField`, and the `deposit`/`doWithdraw` chips |
-| `src/Conformance/Recovery.agda` | `doAddDevice`, `doRemoveDevice`, `doRotateEncKey`, `doPublish`, `doCancel`, `submitRecovery`, `finaliseRecovery`, in the source's assert order |
-| `src/Conformance/Account.agda` | Wallet clients `sign`/`signPair` (two nonces, one grind), and `stepModel`/`decide` at a block time; consumes the single assembly in `Passport.AccountRecovery` for either conformance variant |
-| `src/Conformance/Main.agda` | MAlonzo executable. The line protocol carries `VARIANT` and `TIME` |
-| `conformance/harness/driver.ts` | Honest client: signs with the implementation's own builders and records the draws. Runner: both oracles plus the corrected-model projection |
-| `conformance/harness/recovery.ts` | Twelve scenarios with `expect`/`diverges` annotations, and the seeded runs |
-| `conformance/harness/{impl,model,main,mutation}.ts` | Simulator seam with the 5d12798 constructor; model RPC; custody run; mutation table |
-
-- **Time.** `recover_submit`'s `!blockTimeGreaterThan(now_upper)` becomes
-  `atChain (timeAtMost now_upper)`, and `recover_finalise`'s `!blockTimeLessThan(pending_not_before)`
-  becomes `atChain (timeAtLeast pending_not_before)`. Admission therefore replays them against the
-  submission's `now`. `stepModel` and `decide` take that time, and the harness passes the
-  simulator's `time` for the same call. The two assert messages map to the settlement
-  `refused`.
-- **Corrected comparison.** A corrected finalisation drops the entries that the implementation
-  keeps. Whenever a finalisation succeeds, the runner records the implementation's
-  pre-finalisation entries as `retained`. It then compares the corrected model with the
-  implementation state minus `retained`, on both oracles; `decide` is given the projected pre-
-  and post-states. For the source-shaped model `retained` stays empty. As a result, legitimate
-  recovery agrees, and only the use of a retained entry diverges.
-- **Annotations.** A step with `diverges: [variant]` must diverge for that variant, and every
-  other step must agree. `expect` lists the admissible implementation verdicts for the row's
-  observation. Either kind of failure fails the run.
-
-### Historical design notes
-
-1. **Module layout (historical).** The original recovery spike passed
-   `Finalisation` through `Conformance.Account` and called the assembly `passport`.
-   The current reader-facing assembly is `Passport.AccountRecovery`, with its
-   intended `contract` distinguished from `assemble sourceShaped`. The two
-   executable variants still differ only in `install`. `Custody` holds the seam,
-   assertion codes and custody chips; `Conformance.Account` holds wallets and
-   oracles. The request grammar remains `S`/`U`/`X`.
-2. **The custody harness moved to `5d12798`.** At that point its default `IMPL_DIR`
-   changed with the constructor/state shape. Seeds 1–3 × 60 agreed 60/60.
-3. **`challenge as Field` is modelled.** The spike listed it as unreachable. The wrong-account and
-   tampered-argument rows make it reachable: a challenge recomputed over other arguments is not ground,
-   so the cast aborts (`range error … exceeds maximum value … of Field type`) in about 55 % of cases.
-   `Custody.asField` asserts `le h < q` with code `challengeRange`, at the cast's position in the
-   seam and in `recover_submit`. These rows accept either rejection.
-4. **Adversarially built calls are `raw` requests.** The model wallet signs only for its own account.
-   Foreign-account signatures, tampered copies and verbatim replays therefore reach the model as
-   `raw` calls built outside the wallet. Oracle 1 then compares verdict and state, but not the signature.
-5. **"Unrelated finalising caller" is vacuous at the circuit level.** `recover_finalise` reads no
-   caller and takes no signature, so the scenario shows that no signer is involved. The simulator
-   runs it in the same context as every other call.
-6. **Original generator limitation (now addressed).** Those seeded runs planted
-   future-epoch entries without using them after finalisation; only scenarios 5
-   and 11 attempted them. The current generated and random histories above do use
-   planted credentials, with exact dynamic divergence obligations.
-7. **Gate.** `test:crossimpl-offline` was not run, because it needs the Rust signer. The other offline suites
-   were run.
-
-### Original cost measurements
-
-| | Size / time |
-|---|---|
-| Model (`--safe`) | 1013 LOC: Primitives 44, Decidable 17, AccountLedger 325, Coins 37, Custody 126, Recovery 126, Account 338 |
-| Model `Main` | 326 LOC |
-| Harness | 1468 LOC TS: driver 260, recovery 511, impl 326, model 115, main 116, mutation 69, prng 67 |
-| Implementation change | 2 commits, +14/−9 lines (`signer.ts`, `recovery-gate.ts`) |
-| Per-module warm check | 3–8 s |
-| MAlonzo build | ≈ 10 s incremental (`-O0`) |
-| Scenarios, one variant | ≈ 7 s, ≈ 3.3 k primitive round trips |
-| Full run (12 scenarios + 5 × 60 random, both variants) | ≈ 54 s, ≈ 25 k primitive round trips |
-| Mutation check | `deadline` ≈ 57 s, `debit` ≈ 20 s, mostly the mutant build |
-
-Development iterations: two harness bookkeeping errors (adopting the successor after an early
-finalisation; a fractional time step from an odd veto window) and the `as Field` cast
-(historical design note 3). No model guard had to change.
+The superseded pre-repair totals, original setup, duplicated attack transcripts,
+source-only inventory, design chronology and cost measurements are available in
+the [immutable original report](https://github.com/input-output-hk/arc-passport-formal-spec/blob/ee3f03062c8a455bc321c4a3518380b642152237/docs/conformance-recovery.md#historical-appendix-original-recovery-conformance-report).
+Its original random generator did not use planted credentials after recovery;
+the [pinned gate](#pinned-repeatable-gate) and
+[recorded package results](#historical-exercised-package-results) cover that use.
