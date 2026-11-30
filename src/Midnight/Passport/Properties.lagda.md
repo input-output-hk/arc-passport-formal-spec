@@ -15,11 +15,8 @@ not a two-component approximation. Its channel model and selected query messages
 are parameters: for a keyed interface, instantiate this module once per
 account–asset pair while keeping the same machine and ledger state.
 
-The definitions of `Sound`, `PromptlyAccurate`, and `EventuallyAccurate` are in
-`Midnight.Passport.BalanceAccounting`. The ports, input-event valuations, and
-local/global instances are in `Midnight.Passport.ArchitectureAccounting`.
-Proof implementation is in `Midnight.Passport.PropertiesProof`, using the
-existing `Flow` descent and `QueryRouting` route through every wiring layer.
+`Midnight.Passport.BalanceAccounting` defines the accuracy predicates;
+`Midnight.Passport.ArchitectureAccounting` selects the ports and values their inputs.
 
 This architecture is the component sketch in `Midnight.Passport.Semantics`,
 not the pinned account contract. Its channel interpretation does not specify
@@ -65,11 +62,8 @@ and the following query discipline:
   response to queries.
 - `CanAnswer`: every state admits such an answer transition.
 
-These local conditions are premises only in this generic theorem. The concrete
-finalized-ledger instantiation in `Passport.AccountCustodyArchitectureProperties`
-discharges all four; only the passport-key relay conditions remain premises.
-Transaction values are signed (credits minus debits); a submission alone carries
-no value. The concrete instance assigns zero to rejected finalized events.
+`Passport.AccountCustodyArchitectureProperties` discharges all four custody
+conditions for its finalized ledger. The four relay laws remain premises.
 
 ```agda
 module Theorem

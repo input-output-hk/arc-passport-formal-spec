@@ -5,27 +5,14 @@ Passport project.
 
 ## Start here
 
-[`src/Passport.agda`](src/Passport.agda) is the formal entry point, in this order:
-
-1. **Full pinned-account local execution and history/security results.**
-   The [conformance plan](docs/conformance-testing-plan.md) owns the pinned
-   comparison, coverage and reproduction evidence.
-2. **Independent finalized-ledger and custody architecture.**
-   See the [ledger model](docs/finalized-ledger.md) and
-   [custody architecture](docs/account-custody.md).
-3. **Local VM support**, within the
-   [conformance scope](docs/conformance-testing-plan.md).
-4. **Earlier recovery-admission model.**
-   See the [recovery specification](docs/recovery-specification.md) and
-   [recovery assurance](docs/conformance-recovery.md).
-
-Local execution does not establish native ledger adoption, P11 transaction
-safety or compiler refinement. The custody architecture retains explicit relay
-premises. The earlier recovery model is distinct from pinned-account execution.
+[`Passport`](src/Passport.lagda.md) is the formal reading guide. **Specification**
+introduces the models; **Properties** starts with transaction safety and states
+which guarantees belong to which model. **General theory** is optional background;
+**Conformance testing** distinguishes implementation comparisons from proofs.
 
 The [proof status report](docs/proof-status-report.md) is the inventory of checked
 claims and their limits; [security properties](docs/security-properties.md)
-records the proposed promises, not a list of established guarantees.
+records the proposed promises.
 
 Supporting material: [cryptographic assumptions](docs/cryptographic-assumptions-audit.md),
 [commitment binding](docs/commitment-binding-audit.md),

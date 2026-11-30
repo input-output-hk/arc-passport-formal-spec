@@ -7,7 +7,7 @@ finalized ledger events, not a wallet that can miss events or serve a stale cach
 
 ## Reading route
 
-Start at [`Passport`](../src/Passport.agda), then read:
+Start at [`Passport`](../src/Passport.lagda.md), then read:
 
 1. [`AccountCustody`](../src/Passport/AccountCustody.agda) for the event and
    query interfaces, checked event receipt, and custody machine.
@@ -19,9 +19,8 @@ Start at [`Passport`](../src/Passport.agda), then read:
 4. [`AccountCustodyArchitectureProperties`](../src/Passport/AccountCustodyArchitectureProperties.agda)
    for the whole-architecture theorem and its remaining relay assumptions.
 
-Proof implementations are separate from these advertised statements. Concrete
-[`custody examples`](../src/Passport/AccountCustodyExamples.agda) belong to the
-root's appendix rather than the main theorem route.
+The [`custody examples`](../src/Passport/AccountCustodyExamples.agda) exercise
+the reporting interface independently of the whole-architecture theorem.
 
 ## Accounting boundary
 
@@ -44,11 +43,8 @@ net effect of admitted events. Prompt accuracy provides an exactly accurate
 answer at every reachable custody state, without a synchronization continuation.
 Both concern one explicitly selected account and asset.
 
-The global conclusion transports those local facts through the existing
-architectural simulation, flow-preservation, and query-routing proofs. Enabled
-answers are not a promise that a network delivers requests or that every fair
-execution eventually emits a response. The existing eventual-accuracy statement
-is may-liveness, not a theorem about asynchronous synchronization.
+For the whole architecture, an exact answer is enabled after some continuation
+with zero net flow. This does not guarantee delivery on every execution.
 
 ## Assumptions and exclusions
 
@@ -57,17 +53,10 @@ Midnight adoption theorem is established. Authorization remains a supplied
 decidable policy over the complete transaction and prestate; its cryptographic
 realization and adequacy for device/grant permissions are separate obligations.
 
-Other architecture components are not turned into Passport implementations by
-this instantiation. In particular, passport-key relay behavior remains an
-explicit boundary. A real client that queues requests, answers from a cache, or
-can be unavailable needs a model that permits those behaviors and corresponding
-snapshot/freshness statements.
-
-This is not P12's snapshot-aware reporting or synchronization-progress theorem:
-there are no completeness flags or progress assumptions for fetching and scanning
-viewing data. The result discharges the concrete custody accounting obligations
-of the existing architecture theorem, rather than establishing those additional
-promises.
+The other components are parameters; the passport-key must satisfy the four
+relay laws. A client that can miss events or serve a stale cache needs a
+different model. P12's snapshot-aware reporting and synchronization progress
+are not established here.
 
 ## Agda safety profile
 
@@ -93,7 +82,3 @@ of forged outcome claims, unauthorized/underfunded adoption refusal, and admissi
 of an honest rejected event. All ten passed, together with the fifteen structured
 ledger checks; the temporary IO runner and build outputs are not part of the
 specification.
-
-These runs exercise custody event admission and reporting, not the surrounding
-deployment. Whole-architecture preservation is a theorem conditional on the
-stated passport-key relay laws.

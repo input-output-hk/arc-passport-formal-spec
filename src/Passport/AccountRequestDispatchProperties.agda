@@ -4,14 +4,10 @@ open import Conformance.FullAccountTypes using (Primitives; Value)
 open import Midnight.ContractDSL.SymbolicSigning using (Ownership)
 import Conformance.FullAccountSignatureBinding as SignatureBinding
 
--- Dispatcher and request computation only: no entrypoint's guard certificate.
--- AccountSecurityProperties treats device, grant and submission evidence one
--- path at a time. These bridges connect those focused computations to the
--- concrete signedRequests/requiredTokens used by AccountSecurity.Histories.
--- In a rooted joint history h, an invocation supplies dispatched-available's
--- premise; apply AccountSecurityProperties.request-views to the resulting path
--- requests and Histories.signingHistory h. Full accepted-call certificates and
--- their concrete provenance proofs remain in AccountSecurityProof.
+-- A committed call selects a dispatch arm. In a joint history h,
+-- dispatched-available turns the invocation's token premise into availability
+-- for that arm's requests. AccountSecurityProperties.request-views uses this
+-- availability on Histories.signingHistory h, with encoding and agreement supplied separately.
 module Passport.AccountRequestDispatchProperties (P : Primitives) (address : Value)
   (ownership : SignatureBinding.Key P → Ownership) where
 

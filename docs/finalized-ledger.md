@@ -1,25 +1,19 @@
 # Finalized ledger
 
-This is an abstract ledger for **finalized transactions only**. An accepted step
-is treated as an indivisible, permanent update of this model's state. Finality is
-an assumption at this boundary, not a theorem about a consensus protocol. There
-are no pending transactions, reorganizations, rollback, probabilistic-finality
-thresholds, or claims about which parts of a native Midnight transaction can be
-adopted. Rejection atomicity below is a property of this abstract transition,
-**not** a native Midnight atomicity or refinement result.
+This ledger assumes finality. An accepted transaction makes one permanent
+update; rejection leaves the state unchanged. Neither rule describes native
+Midnight partial adoption, consensus, or rollback.
 
 ## Reading route
 
-Start at [`Passport`](../src/Passport.agda), then read:
+Start at [`Passport`](../src/Passport.lagda.md), then read:
 
 1. [`FinalizedLedger`](../src/Passport/FinalizedLedger.agda): transaction/state
    records, derived debits and credits, validity, and the `finalize` transition.
 2. [`FinalizedLedgerProperties`](../src/Passport/FinalizedLedgerProperties.agda):
    explicit accounting, authorization, rejection, and replay theorem statements.
-3. [`FinalizedLedgerProof`](../src/Passport/FinalizedLedgerProof.agda): proof
-   implementations, linked directly from the property bindings.
 
-The root appendix links concrete examples separately from this main route.
+For concrete transactions and outcomes, see [`FinalizedLedgerExamples`](../src/Passport/FinalizedLedgerExamples.agda).
 
 ## Structured effects and trust boundary
 
@@ -32,12 +26,8 @@ and the history of accepted transaction identifiers.
 The transaction's effects are derived from these fields. Transfer amounts
 contribute to the sender's gross debits and recipient's gross credits in the
 specified asset. The fee contributes to its payer's gross debits and the fee
-pool, not to a recipient balance. This gives a structured alternative to an
-arbitrary `ChainEvent → ℤ` valuation: the amount and direction of an effect are
-not independently chosen by a valuation function. The architecture accounting
-theorem remains generic; its [concrete custody instantiation](account-custody.md)
-uses this ledger and its derived effects to discharge the local accounting
-hypotheses, while retaining explicit passport-key relay assumptions.
+pool, not to a recipient balance. The valuation therefore cannot assign an
+amount independently of the transaction.
 
 Before acceptance, each touched account/asset cell must cover **all** its gross
 debits from its prestate balance. Repeated transfers and a transfer overlapping
@@ -78,13 +68,9 @@ claim about a sum over all accounts or a global finite-total conservation theore
 
 ## Limits and custody integration
 
-This ledger does not prove Midnight finality, implement native transaction
-semantics, or refine the contract DSL into a native ledger. In particular,
-abstract rejected-state preservation says nothing about native partial transaction
-adoption. The [custody model](account-custody.md) instantiates the architecture's
-local accounting hypotheses using this ledger and account/asset-qualified
-queries, while retaining explicit passport-key relay assumptions. This does not
-establish asynchronous wallet synchronization or snapshot-aware reporting.
+The [custody model](account-custody.md) uses these effects to answer balance
+queries for one account and asset. Its architecture theorem is about enabled
+answers, not wallet synchronization.
 
 ## Executable examples
 

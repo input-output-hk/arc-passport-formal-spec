@@ -14,7 +14,7 @@ not the tools or workflow used to achieve them.
 
 ## Entry point and navigation
 
-- Maintain a top-level module as the reader's entry point (`src/Passport.agda`).
+- Maintain a top-level module as the reader's entry point (`src/Passport.lagda.md`).
   It must import the reader-facing specification and main property modules,
   with a clear reading order and brief labels explaining their roles.
 - Everything intended for human consumption must be reachable from

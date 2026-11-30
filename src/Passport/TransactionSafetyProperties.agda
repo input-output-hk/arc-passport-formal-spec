@@ -4,23 +4,13 @@ open import Conformance.FullAccountTypes
 open import Midnight.ContractDSL.SymbolicSigning using (Ownership)
 import Conformance.FullAccountSignatureBinding as SignatureBinding
 
--- Contract-level P11 component, not adoption-level transaction safety.
--- For every committed runtime withdrawal after deployment, dispatch selects the
--- device or grant branch (all three schemes and all three destinations).
--- TransactionSafety.SafeWithdrawal exposes live source authorisation, the actual
--- encoded signed request, and branch-specific safety:
---   device: immediate consumed-credentials refusal, conditional on separation of
---           the actual old/rolled entry digests; no intervening history is covered;
---   grant: intended asset/caller/recipient/coin scope and the historical issuance's
---          cap INCLUDING this spend; later same-issuance symbolic tokens differ
---          under relevant request binding, including zero spends and refusals.
--- HistoryAgreement and SpendAgreement concern spent openings only; IntendedOpening
--- and ScopeAgreement concern policy openings only. None assumes the conclusion.
--- The provenance corollary is ideal symbolic signing: ownership and compromises
--- determine Controlled, and honest issuance requires approved signing. Trace-local
--- exact-request agreement is explicit; no native-signature realization is claimed.
--- Missing for full P11: cryptographic realization, ledger admission/adoption and
--- value/effect preservation, and device replay across arbitrary intervening calls.
+-- Local committed withdrawals only, not ledger adoption. For devices, distinct
+-- old and rolled entries exclude immediate reuse, not reuse after intervening calls.
+-- Grant scope requires an intended policy opening and agreement with the presented
+-- object and caller openings. The cap includes this withdrawal if spent openings agree
+-- for both the prior history and this call. Under relevant request binding, later spends
+-- in the same issuance use different symbolic tokens, even when the amount is zero.
+-- Provenance requires token availability and exact-request agreement in the same joint history.
 module Passport.TransactionSafetyProperties (P : Primitives) (address : Value)
   (ownership : SignatureBinding.Key P → Ownership) where
 

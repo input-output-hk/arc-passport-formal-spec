@@ -1,6 +1,6 @@
 # Passport proof status report
 
-This is the prose inventory of checked claims and their limits. The full-account source target is Passport [`fc19e471536febb2133f20e817847251622dcdf5`](https://github.com/midnightntwrk/passport/tree/fc19e471536febb2133f20e817847251622dcdf5); the abstract finalized-ledger/custody model and earlier corrected recovery slice have distinct boundaries below. [`Passport.agda`](../src/Passport.agda) is the source entrypoint, [security properties](security-properties.md) records the proposed promises, and [conformance testing](conformance-testing-plan.md) owns comparison coverage and reproduction.
+This is the prose inventory of checked claims and their limits. The full-account source target is Passport [`fc19e471536febb2133f20e817847251622dcdf5`](https://github.com/midnightntwrk/passport/tree/fc19e471536febb2133f20e817847251622dcdf5); the abstract finalized-ledger/custody model and earlier corrected recovery slice have distinct boundaries below. [`Passport.lagda.md`](../src/Passport.lagda.md) is the source entrypoint, [security properties](security-properties.md) records the proposed promises, and [conformance testing](conformance-testing-plan.md) owns comparison coverage and reproduction.
 
 ## Current state
 

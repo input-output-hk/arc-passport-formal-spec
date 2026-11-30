@@ -1,10 +1,8 @@
 # Conformance testing
 
-Status: full-account local execution comparison against pinned Passport `main`,
-plus the earlier custody/recovery DSL and monitor work. These have distinct
-targets and proof boundaries. The [spike report](conformance-spike.md) and
-[recovery assurance](conformance-recovery.md) retain the historical evidence;
-they are not evidence about the newer target.
+This comparison covers local execution of the pinned Passport account. The
+[recovery monitor](conformance-recovery.md#runtime-transition-monitor) checks a
+different model, in which a certified transaction is replayed at admission.
 
 ## Pinned-main full-account execution
 
@@ -17,7 +15,7 @@ impure-circuit surface and fails on pin or surface drift.
 
 ### Reading route and scope
 
-Use [`Passport.agda`](../src/Passport.agda) for source navigation and the
+Use [`Passport.lagda.md`](../src/Passport.lagda.md) for source navigation and the
 [proof status report](proof-status-report.md) for checked claims and assumptions.
 This document records implementation pins, exercised comparisons and reproduction,
 not a second theorem inventory.
@@ -34,78 +32,29 @@ admission theorems therefore do not automatically apply to this new relation.
 The wrapper's structural determinism and rejection atomicity must not be read
 as circuit-specific invariants or native transaction-semantics evidence.
 
-The [ledger-adoption boundary](ledger-adoption-boundary.md) specifies a complete
-source-call/segment projection and unverified context, asset, ordering,
-partial-application and finality obligations. The
-[VM-only scenario](../conformance/harness/ledger-adoption-smoke.mjs) and
-[its evidence](../conformance/ledger-adoption-evidence.json) cover sequential
-constructor/deposit transcript replay, stale-order rejection and host-supplied
-context. Both deposit transcripts are guaranteed-only; that scenario does not
-exercise ledger application.
-
-The separate [partial-execution runner](../conformance/harness/ledger-partial-execution.mjs)
-and [diagnostic evidence](../conformance/ledger-partial-execution-evidence.json)
-record 141 unsplit, checkpoint-free source partitions across all 52 runtime
-entrypoints and 513 transaction attempts: 417 reached real `LedgerState.apply`,
-with 192 successes, 105 partial successes and 120 failures; 96 were refused
-before application. The 87 schedules include reordered/stale inbox and grant
-calls, segment rollback, native balance/nullifier failures and 12 actual
-sender/receiver compositions. Complete calls survived failure in another
-segment; calls in a shared failed segment rolled back together.
-
-These are **disabled-validation diagnostics**: balancing, native-proof and
-contract-proof checks were false; transaction-signature and limit checks stayed
-enabled. Proof-erased transactions, undeployed operations and synthetic
-funding/state are not authenticated adoption. The result's `successfulSegments`
-Boolean name is not trusted: raw maps, native Ok/Err text and state/effect deltas
-are retained, including observed true-for-failure values. Full validation
-remains blocked by denied official SRS/proving-resource access; the isolated
-platform probe is not rerun while that access remains blocked.
+The [ledger-adoption boundary](ledger-adoption-boundary.md) specifies what
+local execution lacks for authenticated adoption. Its [executed evidence](ledger-adoption-boundary.md#executed-evidence-and-precise-limits)
+distinguishes VM-only transcript replay from disabled-validation native
+`LedgerState.apply` on separately seeded diagnostic schedules. Neither is
+full-validation adoption; see the [proving-resource blocker](ledger-adoption-boundary.md#current-platform-and-full-validation-blocker).
 
 ### Deployment-rooted local histories
 
-[`AccountLifecycle`](../src/Passport/AccountLifecycle.agda) instantiates the generic
-[`Lifecycle`](../src/Midnight/ContractDSL/Lifecycle.agda) interface for finite
-deployment-rooted local histories. Known runtime calls retain accepted and refused
-outcomes; constructors and unknown names are not runtime trace steps. A trace
-from an arbitrary state alone is not deployment-rooted.
-
-The fixed identity supplies `Context.self`; each environment supplies time,
-caller and coin witness without honesty, monotone-time, security or fairness
-assumptions. These are not ledger-adoption traces. See the
-[framework claim and limits](proof-status-report.md#local-execution-and-history-framework)
-and the source definitions for the deployment/input/observation boundary.
+See the [framework claim and limits](proof-status-report.md#local-execution-and-history-framework)
+and the deployment, input and observation definitions in
+[`AccountLifecycle`](../src/Passport/AccountLifecycle.agda).
 
 ### Symbolic signing and adversarial histories
 
-[`SymbolicSigning`](../src/Midnight/ContractDSL/SymbolicSigning.agda) models trusted
-abstract approvals, permanent compromise and reusable key/message tokens.
-[`AdversarialLifecycle`](../src/Midnight/ContractDSL/AdversarialLifecycle.agda)
-interleaves signing and contract calls;
-[`AccountSecurity.Histories`](../src/Passport/AccountSecurity.agda) derives required
-tokens from actual source verification gates, including valid signatures in
-refused calls. Invocation requires availability, not acceptance or live authority.
-
-The [provenance inventory](proof-status-report.md#symbolic-signature-provenance)
-states the checked results and request-agreement premises. This is an ideal signing
-interpretation, not native cryptographic realization, human consent or a
-distributional comparison.
+See the [symbolic provenance claims and premises](proof-status-report.md#symbolic-signature-provenance)
+and the invocation/token definitions in
+[`AccountSecurity`](../src/Passport/AccountSecurity.agda).
 
 ### Contract-level authorization evidence
 
-#### Authorization statement map
-
-The [authorization inventory](proof-status-report.md#composed-local-transaction-safety)
-and following device, grant and recovery entries give the checked claims and
-their source statement links. [`Passport.agda`](../src/Passport.agda) gives the
-import order; this comparison plan does not maintain a parallel statement map.
-
-The [composed claim](proof-status-report.md#composed-local-transaction-safety)
-concerns committed **local** withdrawals, not adoption-level P11.
-The status report records its distinct replay boundaries and opening,
-token-availability and trace-agreement premises. The
-[cryptographic audit](cryptographic-assumptions-audit.md) records native digest
-ambiguities and realization obligations; finite comparison discharges neither.
+The [status report](proof-status-report.md#composed-local-transaction-safety)
+gives the checked local authorization claims and premises; this comparison
+does not establish adoption-level P11 or discharge [native cryptographic obligations](cryptographic-assumptions-audit.md).
 
 #### Native execution evidence
 
@@ -174,33 +123,9 @@ that every replay reaches the signature assertion or that the
 [`replay theorem`](../src/Passport/GrantReplayProperties.agda)'s concrete
 signature-token realization premise has been established.
 
-The cryptographic audit exercised eight positive native primitive/equation
-observations, valid k256 and WebAuthn wrapper controls, a changed-WebAuthn-
-challenge rejection, and an actual signed device call followed by refused
-verbatim replay. The same key/signature verified distinct raw digests,
-including distinct reduced ECDSA digests; no corresponding source-request
-preimages or Passport replay were demonstrated. Full constructions and
-boundaries are in the [audit's executed evidence](cryptographic-assumptions-audit.md#executed-evidence).
-
-The [commitment-binding audit](commitment-binding-audit.md#executed-native-evidence)
-records 66 native boundary observations: 36 digest agreements, 25 expected
-rejections and five normalization/ambiguity/domain observations. A source-literal
-inventory checks all 61 application prefixes for distinctness and independently
-recomputes all 46 hashed prefixes. These probes exercise canonical widths,
-endianness/ranges, caller absence, nested commitments and generic encoding
-ambiguity, not universal serializer correctness or ledger admission.
-The exact executable and output are retained externally; the audit states
-the reproduction limits.
-
-A compiled Agda executable calling `CommitmentEncoding.encodeAtoms` emitted 36
-canonical byte vectors; SHA-256 of those actual bytes matched freshly exercised
-native and independent-TS digest vectors. The native boundary probe also passed
-all 66 rows. See the audit's
-[changed-path smoke](commitment-binding-audit.md#serialization-verification-and-changed-path-smoke)
-for retained source, inputs and comparison artifacts, and the
-[status report](proof-status-report.md#canonical-commitment-serialization)
-for the checked encoder claim. The digest-vector comparison does not inspect
-native internal SHA input bytes or establish universal correspondence.
+Separate audits record the [native signature and digest probes](cryptographic-assumptions-audit.md#executed-evidence),
+the [native commitment probes](commitment-binding-audit.md#executed-native-evidence)
+and the [compiled Agda digest-vector comparison](commitment-binding-audit.md#serialization-verification-and-changed-path-smoke).
 
 The durability/binding probe exercised 123 native observations across both
 shielded destination paths and all three schemes, with production signatures
@@ -326,7 +251,6 @@ Still outside this evidence: universal Compact-to-Agda refinement, a proof
 that the pinned WASM implements the formal VM semantics, authenticated native
 effects and ZK/on-chain execution. The npm WASM package supplies no source
 `gitHead`; its binary identity is pinned, not its source correspondence.
-Historical recovery pins and the enrolled gate lock remain unchanged.
 
 ## Recovery-slice comparison
 
@@ -336,6 +260,8 @@ source/repaired pins, repair boundary, enrolled repeatable gate and recorded
 results. Its corrected-contract recovery-admission theorem and assumptions are
 described in [checked formal scope](conformance-recovery.md#checked-formal-scope);
 they do not transfer to the full-account local `Transition` relation.
+The [archived custody spike](conformance-spike.md) used Passport `68bbde28`,
+not the full-account target.
 
 The slice uses two complementary oracles:
 
@@ -349,13 +275,9 @@ The slice uses two complementary oracles:
   wallet randomness. Raw-candidate validation re-executes the claimed journal
   against its build state before certified admission; it is not ZK verification.
 
-`Conformance.Coins` supplies external bits to the protocol coin calls. Injectable
-signer draws make the implementation deterministic under the same stream; the
-original spike consumed about 145 k bits per 40-step run, bit-exactly on both
-sides. Uncapturable randomness can instead remain an opaque implementation
-witness verified by the model. Distributional/privacy claims remain theorems,
-not consequences of finite execution agreement; exact `evalC` masses permit
-statistical checks only for small-support coins.
+`Conformance.Coins` and injectable signer draws supply both sides with the same
+bit stream. Finite agreement under those draws is not a distributional or
+privacy theorem.
 
 The safe model is parameterized by cryptographic primitives; the executable
 transport supplies their concrete interpretation. The historical runner shares
@@ -366,11 +288,7 @@ invisible.
 
 ### Backend and comparison limits
 
-- MAlonzo/GHC is the working backend. The historical JS backend attempt was
-  blocked by generated stdlib `Relation.Nullary.Decidable.Core.map′` recursion:
-  its copattern proof forces `does (map′ …)` under strict evaluation, affecting
-  natural equality/order and `Contract.admit`. This is a historical diagnostic,
-  not a claim of a fresh check against current toolchains.
+- The compiled recovery model runs through MAlonzo/GHC.
 - Recovery signer loops are bounded at 512 draws per nonce and 512 grinds.
   At nonce acceptance probability about 0.057, the stated draw-exhaustion
   probability is below `10⁻¹²`. Exhaustion is reported as `stuck`, never agreement;
@@ -393,7 +311,3 @@ verified compiler or installed WASM, proof-system or distributional/privacy
 conformance, authenticated assets, or correctness on unexercised inputs.
 The formal VM and local representation proofs must not be presented as those
 stronger results.
-
-The superseded technical plan, status tables and work-package roadmap are
-retained in the [immutable earlier plan](https://github.com/input-output-hk/arc-passport-formal-spec/blob/ee3f03062c8a455bc321c4a3518380b642152237/docs/conformance-testing-plan.md#1-goal),
-not as the current specification or implementation plan.
