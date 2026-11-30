@@ -1,12 +1,8 @@
 {-# OPTIONS --safe --without-K #-}
 
--- Stateful bodies from Passport contracts/account.compact, including the
--- shared bodies of account-p256.compact's wrappers, pinned at fc19e471536f.
--- FullAccount dispatches them after ABI validation/authentication. Reads,
--- assertions, writes and native effects retain source evaluation order:
--- repeated reads are transcript observations, not redundant computations.
--- Raw layouts are documented locally: operation vectors beside operationAtoms,
--- coin fields beside coinInfo, and optional-change/result tuples beside sendCoin.
+-- Stateful bodies from Passport account.compact, including those shared by
+-- account-p256.compact at fc19e471536f. Each repeated read records a separate
+-- observation in the execution transcript.
 
 open import Conformance.FullAccountTypes
 
@@ -43,6 +39,10 @@ shielded : Operation → Bool
 shielded withdrawShielded = true
 shielded withdrawToContract = true
 shielded _ = false
+
+readWithdrawalCoin : Operation → Context → List Value → M Value
+readWithdrawalCoin op ctx xs =
+  if shielded op then held ctx (WithdrawShieldedArguments.color xs) else return none
 
 qualifiedAtom : Value → Atom
 qualifiedAtom coin = "QualifiedShieldedCoinInfo" , coin
@@ -100,31 +100,31 @@ receiveCoin ctx coin = do
   createCoin coin (tuple (bool false ∷ addr ∷ []))
   emit (receiveShielded coin)
 
--- The native send creates the input/nullifier before subtracting. Foreign
--- outputs remain explicit effects: the composed transaction must claim them.
--- Result is the pair (sent coin, change), where change is [present, coin].
--- The key-withdrawal body returns change alone; the contract-withdrawal body
--- returns [sent, change]. Grant.appendChange inspects these same layouts.
+-- sendCoin emits input consumption before checking subtraction. The composed
+-- transaction must claim foreign output effects. sendCoin returns
+-- (sent, [present, changeCoin]). The key withdrawal returns only change; the
+-- contract withdrawal returns both.
 sendCoin : Context → Bool → Value → ℕ → Value → M (Value × Value)
 sendCoin ctx isUser recipient amount coin = do
   addr ← readSelf ctx
   nf ← lift (coinNullifier P (coinInfo coin) addr)
   emit (consumeShielded coin nf)
-  assert (amount ≤ᵇ number (at 2 coin)) "result of subtraction would be negative"
-  let change = number (at 2 coin) ∸ amount
-  nonce ← evolveNonce false (at 0 coin)
-  let sent = tuple (nonce ∷ at 1 coin ∷ nat amount ∷ [])
+  assert (amount ≤ᵇ number Coin.value) "result of subtraction would be negative"
+  let change = number Coin.value ∸ amount
+  nonce ← evolveNonce false Coin.nonce
+  let sent = tuple (nonce ∷ Coin.color ∷ nat amount ∷ [])
   let destination = tuple (bool isUser ∷ recipient ∷ [])
   createCoin sent destination
   (if not isUser ∧ equal recipient addr then emit (receiveShielded sent) else return tt)
   if change ≡ᵇ 0 then
     return (sent , tuple (bool false ∷ tuple (zero32 ∷ zero32 ∷ nat 0 ∷ []) ∷ []))
     else (do
-      nonce′ ← evolveNonce true (at 0 coin)
-      let changeCoin = tuple (nonce′ ∷ at 1 coin ∷ nat change ∷ [])
+      nonce′ ← evolveNonce true Coin.nonce
+      let changeCoin = tuple (nonce′ ∷ Coin.color ∷ nat change ∷ [])
       createCoin changeCoin (tuple (bool false ∷ addr ∷ []))
       emit (receiveShielded changeCoin)
       return (sent , tuple (bool true ∷ changeCoin ∷ [])))
+  where module Coin = CoinFields coin
 
 callerCommit : Value → Value → M Value
 callerCommit salt none = return zero32
@@ -159,34 +159,34 @@ scopeDigest xs = do
     b32 A.readKeyHash ∷ u64 A.windowLength ∷ u128 A.windowCap ∷ b32 caller ∷ [])
   where module A = IssueArguments xs
 
--- Operation argument vectors (zero-based, authentication already split off):
--- withdrawUnshielded: [color, amount, recipient]
--- withdrawShielded/withdrawToContract: [recipient, color, amount]
--- appendInbox/rotateEncKey/addDevice/removeDevice/revokeGrant:
---   [entry]/[enc_key]/[entry]/[entry]/[grant_id], respectively.
--- issueGrant: IssueArguments in FullAccountLayouts.
--- publishRecovery: [recovery_pk, session_nonce, phi1, phi2, phi3, phi4, phi_len, wrap]
--- revokeAllGrants/cancelRecovery: [].
--- These layouts also govern publish/body and FullAccountGrant's spend helpers.
+withdrawUnshieldedAtoms : List Value → List Atom
+withdrawUnshieldedAtoms xs = b32 A.color ∷ u128 A.amount ∷ user A.recipient ∷ []
+  where module A = WithdrawUnshieldedArguments xs
+
+withdrawShieldedAtoms : (Value → Atom) → List Value → List Atom → List Atom
+withdrawShieldedAtoms recipientAtom xs suffix =
+  recipientAtom A.recipient ∷ b32 A.color ∷ u128 A.amount ∷ suffix
+  where module A = WithdrawShieldedArguments xs
+
 operationAtoms : Operation → List Value → Value → M (List Atom)
-operationAtoms withdrawUnshielded xs coin = return
-  (b32 (get 0 xs) ∷ u128 (get 1 xs) ∷ user (get 2 xs) ∷ [])
-operationAtoms withdrawShielded xs coin = return
-  (zswap (get 0 xs) ∷ b32 (get 1 xs) ∷ u128 (get 2 xs) ∷ qualifiedAtom coin ∷ [])
-operationAtoms withdrawToContract xs coin = return
-  (contract (get 0 xs) ∷ b32 (get 1 xs) ∷ u128 (get 2 xs) ∷ qualifiedAtom coin ∷ [])
+operationAtoms withdrawUnshielded xs coin = return (withdrawUnshieldedAtoms xs)
+operationAtoms withdrawShielded xs coin =
+  return (withdrawShieldedAtoms zswap xs (qualifiedAtom coin ∷ []))
+operationAtoms withdrawToContract xs coin =
+  return (withdrawShieldedAtoms contract xs (qualifiedAtom coin ∷ []))
 operationAtoms appendInbox xs coin = return (("Bytes<192>" , get 0 xs) ∷ [])
 operationAtoms rotateEncKey xs coin = return (b32 (get 0 xs) ∷ [])
 operationAtoms addDevice xs coin = return (b32 (get 0 xs) ∷ [])
 operationAtoms removeDevice xs coin = return (b32 (get 0 xs) ∷ [])
 operationAtoms issueGrant xs coin = do
   digest ← scopeDigest xs
-  return (b32 (get 0 xs) ∷ b32 digest ∷ [])
+  return (b32 (IssueArguments.id xs) ∷ b32 digest ∷ [])
 operationAtoms revokeGrant xs coin = return (b32 (get 0 xs) ∷ [])
 operationAtoms revokeAllGrants xs coin = return []
 operationAtoms publishRecovery xs coin = return
-  (jub (get 0 xs) ∷ b32 (get 1 xs) ∷ fld (get 2 xs) ∷ fld (get 3 xs) ∷ fld (get 4 xs) ∷
-    fld (get 5 xs) ∷ u8 (get 6 xs) ∷ ("Bytes<64>" , get 7 xs) ∷ [])
+  (jub A.recoveryKey ∷ b32 A.sessionNonce ∷ fld A.phi1 ∷ fld A.phi2 ∷ fld A.phi3 ∷
+    fld A.phi4 ∷ u8 A.phiLength ∷ ("Bytes<64>" , A.wrap) ∷ [])
+  where module A = PublishArguments xs
 operationAtoms cancelRecovery xs coin = return []
 
 issue : List Value → M ⊤
@@ -256,38 +256,41 @@ cancel = do
 
 publish : List Value → M ⊤
 publish xs = do
-  let x = λ n → get n xs
   pending ← read "pending_recovery"
   assert (not (flag pending)) "recovery pending; cancel first"
-  assert (1 ≤ᵇ number (x 6)) "phi must not be empty"
-  assert (number (x 6) ≤ᵇ 4) "phi length out of range"
-  (if number (x 6) <ᵇ 2 then assert (number (x 3) ≡ᵇ 0) "unused phi slot 2 not zero" else return tt)
-  (if number (x 6) <ᵇ 3 then assert (number (x 4) ≡ᵇ 0) "unused phi slot 3 not zero" else return tt)
-  (if number (x 6) <ᵇ 4 then assert (number (x 5) ≡ᵇ 0) "unused phi slot 4 not zero" else return tt)
-  assert (not (equal (x 1) zero32)) "session nonce is zero"
+  assert (1 ≤ᵇ number A.phiLength) "phi must not be empty"
+  assert (number A.phiLength ≤ᵇ 4) "phi length out of range"
+  (if number A.phiLength <ᵇ 2 then assert (number A.phi2 ≡ᵇ 0) "unused phi slot 2 not zero" else return tt)
+  (if number A.phiLength <ᵇ 3 then assert (number A.phi3 ≡ᵇ 0) "unused phi slot 3 not zero" else return tt)
+  (if number A.phiLength <ᵇ 4 then assert (number A.phi4 ≡ᵇ 0) "unused phi slot 4 not zero" else return tt)
+  assert (not (equal A.sessionNonce zero32)) "session nonce is zero"
   session ← read "recovery_session"
-  assert (not (equal (x 1) session)) "session nonce reused"
+  assert (not (equal A.sessionNonce session)) "session nonce reused"
   pk ← read "recovery_pk"
-  assert (not (equal (x 0) pk)) "recovery commitment reused"
-  requireRecoveryKey (x 0)
-  write "recovery_pk" (x 0)
-  write "recovery_session" (x 1)
-  insert "recovery_phi" (nat 1) (x 2)
-  insert "recovery_phi" (nat 2) (x 3)
-  insert "recovery_phi" (nat 3) (x 4)
-  insert "recovery_phi" (nat 4) (x 5)
-  write "recovery_phi_len" (x 6)
-  write "recovery_wrap" (x 7)
+  assert (not (equal A.recoveryKey pk)) "recovery commitment reused"
+  requireRecoveryKey A.recoveryKey
+  write "recovery_pk" A.recoveryKey
+  write "recovery_session" A.sessionNonce
+  insert "recovery_phi" (nat 1) A.phi1
+  insert "recovery_phi" (nat 2) A.phi2
+  insert "recovery_phi" (nat 3) A.phi3
+  insert "recovery_phi" (nat 4) A.phi4
+  write "recovery_phi_len" A.phiLength
+  write "recovery_wrap" A.wrap
   write "recovery_version" (nat 1)
+  where module A = PublishArguments xs
 
 body : Operation → Context → List Value → Value → Value → M Value
-body withdrawUnshielded ctx xs coin callerEntry = withdrawPublic (get 0 xs) (number (get 1 xs)) (get 2 xs)
+body withdrawUnshielded ctx xs coin callerEntry = withdrawPublic A.color (number A.amount) A.recipient
+  where module A = WithdrawUnshieldedArguments xs
 body withdrawShielded ctx xs coin callerEntry = do
-  (sent , change) ← sendCoin ctx true (get 0 xs) (number (get 2 xs)) coin
+  (sent , change) ← sendCoin ctx true A.recipient (number A.amount) coin
   return change
+  where module A = WithdrawShieldedArguments xs
 body withdrawToContract ctx xs coin callerEntry = do
-  (sent , change) ← sendCoin ctx false (get 0 xs) (number (get 2 xs)) coin
+  (sent , change) ← sendCoin ctx false A.recipient (number A.amount) coin
   return (tuple (sent ∷ change ∷ []))
+  where module A = WithdrawShieldedArguments xs
 body appendInbox ctx xs coin callerEntry = inboxAppend (get 0 xs) >> return unit
 body rotateEncKey ctx xs coin callerEntry = write "enc_key" (get 0 xs) >> return unit
 body addDevice ctx xs coin callerEntry = do
@@ -386,6 +389,7 @@ finalise ctx = do
   write "device_count" (nat 1)
   installingPk ← read "pending_recovery_pk"
   write "recovery_pk" installingPk
+  -- Clearing the live length does not erase the published phi slots.
   write "recovery_phi_len" (nat 0)
   write "pending_recovery" (bool false)
   write "pending_entry" zero32

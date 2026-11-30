@@ -26,18 +26,12 @@ module Semantics = Model.AccountSemantics P
 module Runs = Generic.Runs lifecycle address
 open Semantics using (Entrypoint; depositPublic; depositPrivate)
 
--- Exactly AccountSemantics.dispatch's lookupEntrypoint/name/entrypoints lookup.
--- AccountSecurity.resolve and UnshieldedAccounting.Semantics.dispatchedAction
--- apply that same lookup directly to the raw RuntimeCall.request.
-resolve : RuntimeCall → Data.Maybe.Base.Maybe Entrypoint
-resolve call = Semantics.lookupEntrypoint (name (RuntimeCall.request call)) Semantics.entrypoints
-
 -- Classification uses dispatcher names and observed refusal, never a preservation
 -- premise. An accepted unregistered-device call is NOT silently classified here.
 data OutsiderAction (call : RuntimeCall) : Account.Observation → Set where
-  publicDeposit : ∀ {v es} → resolve call ≡ just depositPublic →
+  publicDeposit : ∀ {v es} → Semantics.resolve (RuntimeCall.request call) ≡ just depositPublic →
     OutsiderAction call (Account.committed v es)
-  privateDeposit : ∀ {v es} → resolve call ≡ just depositPrivate →
+  privateDeposit : ∀ {v es} → Semantics.resolve (RuntimeCall.request call) ≡ just depositPrivate →
     OutsiderAction call (Account.committed v es)
   refused : ∀ e → OutsiderAction call (Account.reverted e)
 

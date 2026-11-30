@@ -14,7 +14,7 @@ open import Conformance.FullAccountGrantSecurity P
 open import Conformance.FullAccountLayouts
 open import Data.Bool.Base hiding (_≤_)
 open import Data.Empty
-open import Data.List.Base using (List; []; _∷_; take)
+open import Data.List.Base using (List; []; _∷_)
 open import Data.Nat.Base hiding (equal)
 open import Data.Product.Base
 open import Data.Sum.Base
@@ -140,9 +140,9 @@ private
 runtime-grant-scope : ∀ c op ctx xs → Withdrawal op → ∀ {s v t es p} →
   Runtime.checked (Runtime.grant c op) ctx xs s ≡ accepted v t es →
   IntendedGrant c ctx (Runtime.parseGrantAuth c op xs) s p →
-  RelevantOpeningsAgree op ctx (Runtime.parseGrantAuth c op xs) (take 3 xs) p →
-  GrantCallEvidence c op ctx (Runtime.parseGrantAuth c op xs) (take 3 xs) s ×
-  SemanticScope op ctx (Runtime.parseGrantAuth c op xs) (take 3 xs) p
+  RelevantOpeningsAgree op ctx (Runtime.parseGrantAuth c op xs) (Runtime.grantArguments xs) p →
+  GrantCallEvidence c op ctx (Runtime.parseGrantAuth c op xs) (Runtime.grantArguments xs) s ×
+  SemanticScope op ctx (Runtime.parseGrantAuth c op xs) (Runtime.grantArguments xs) p
 runtime-grant-scope c op ctx xs withdrawal execution =
-  accepted-grant-scope c op ctx (Runtime.parseGrantAuth c op xs) (take 3 xs)
+  accepted-grant-scope c op ctx (Runtime.parseGrantAuth c op xs) (Runtime.grantArguments xs)
     (checked-grant-run c op ctx xs execution)

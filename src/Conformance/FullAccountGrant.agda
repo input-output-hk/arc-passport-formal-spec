@@ -1,14 +1,9 @@
 {-# OPTIONS --safe --without-K #-}
 
--- Grant-authenticated withdrawal twins from contracts/account.compact and
--- contracts/account-p256.compact at Passport fc19e471536f. The record/scope
--- layouts are named in FullAccountLayouts. Authentication, scope checks,
--- settlement and custody execute in source order; skipped branches produce
--- no ledger/context observations. Native effects describe local execution,
--- not authenticated transaction admission.
--- Raw spend-argument vectors are documented beside FullAccountBody.operationAtoms;
--- coin fields and change-result shapes beside FullAccountBody.coinInfo/sendCoin.
--- scopeCheck, grantChallengeArgs and appendChange use those same layouts.
+-- Grant withdrawal bodies from Passport account.compact and account-p256.compact
+-- at fc19e471536f. Unlike a device call, grantCall uses the grant record's
+-- nonce for the challenge and then advances it. The effects cover local
+-- execution only, not admission. FullAccountLayouts names the projections.
 
 open import Conformance.FullAccountTypes
 
@@ -33,6 +28,14 @@ record GrantAuth : Set where
         maxCoinValue spentPrev : ℕ
         changeEntry encryptionKey : Value
 open GrantAuth public
+
+data Withdrawal : Operation → Set where
+  unshieldedWithdrawal : Withdrawal withdrawUnshielded
+  shieldedWithdrawal : Withdrawal withdrawShielded
+  contractWithdrawal : Withdrawal withdrawToContract
+
+grantCoin : Operation → Context → Value
+grantCoin op ctx = if shielded op then heldCoin ctx else none
 
 grantId : Curve → Context → GrantAuth → M Value
 grantId c ctx ga = do
@@ -115,19 +118,25 @@ thisKind withdrawShielded = 2
 thisKind _ = 3
 
 amountOf : Operation → List Value → ℕ
-amountOf withdrawUnshielded xs = number (get 1 xs)
-amountOf _ xs = number (get 2 xs)
+amountOf withdrawUnshielded xs = number (WithdrawUnshieldedArguments.amount xs)
+amountOf _ xs = number (WithdrawShieldedArguments.amount xs)
 
 recipientOf : Operation → List Value → Value
-recipientOf withdrawUnshielded xs = get 2 xs
-recipientOf _ xs = get 0 xs
+recipientOf withdrawUnshielded = WithdrawUnshieldedArguments.recipient
+recipientOf _ = WithdrawShieldedArguments.recipient
+
+-- For shielded withdrawals, open the scope with the color of the coin that
+-- the witness selector returns.
+scopeAsset : Operation → List Value → Value → Value
+scopeAsset op xs coin =
+  if shielded op then CoinFields.color coin else WithdrawUnshieldedArguments.color xs
 
 scopeCheck : Operation → Context → GrantAuth → List Value → Value → Value → M ℕ
 scopeCheck op ctx ga xs coin g = do
   let scope = grantScope g
   assert (flag (scopeAllows op scope)) "operation not in scope"
   checkCaller ctx ga scope
-  object ← objectCommit (salt ga) (if shielded op then at 1 coin else get 0 xs)
+  object ← objectCommit (salt ga) (scopeAsset op xs coin)
     (recipientKind ga) (pinnedRecipient ga) (nat (maxCoinValue ga))
   assert (equal object (scopeObjectCommitment scope)) "scope object mismatch"
   let amount = amountOf op xs
@@ -143,14 +152,15 @@ scopeCheck op ctx ga xs coin g = do
   return spent
 
 grantChallengeArgs : Operation → List Value → Value → GrantAuth → List Atom
-grantChallengeArgs withdrawUnshielded xs coin ga =
-  b32 (get 0 xs) ∷ u128 (get 1 xs) ∷ user (get 2 xs) ∷ []
-grantChallengeArgs withdrawShielded xs coin ga =
-  zswap (get 0 xs) ∷ b32 (get 1 xs) ∷ u128 (get 2 xs) ∷
-  ("Bytes<192>" , changeEntry ga) ∷ b32 (encryptionKey ga) ∷ qualifiedAtom coin ∷ []
-grantChallengeArgs _ xs coin ga =
-  contract (get 0 xs) ∷ b32 (get 1 xs) ∷ u128 (get 2 xs) ∷
-  ("Bytes<192>" , changeEntry ga) ∷ b32 (encryptionKey ga) ∷ qualifiedAtom coin ∷ []
+grantChallengeArgs withdrawUnshielded xs coin ga = withdrawUnshieldedAtoms xs
+grantChallengeArgs withdrawShielded xs coin ga = withdrawShieldedAtoms zswap xs
+  (("Bytes<192>" , changeEntry ga) ∷ b32 (encryptionKey ga) ∷ qualifiedAtom coin ∷ [])
+grantChallengeArgs _ xs coin ga = withdrawShieldedAtoms contract xs
+  (("Bytes<192>" , changeEntry ga) ∷ b32 (encryptionKey ga) ∷ qualifiedAtom coin ∷ [])
+
+grantChallengeAtoms : Operation → List Value → Value → GrantAuth → Value → Value → List Atom
+grantChallengeAtoms op xs coin ga identifier g =
+  b32 identifier ∷ u64 (grantIssuedAt g) ∷ grantChallengeArgs op xs coin ga
 
 settle : Curve → GrantAuth → Value → Value → Value → ℕ → M ⊤
 settle c ga id g h spent = do
@@ -165,15 +175,15 @@ settle c ga id g h spent = do
 
 grantCall : Curve → Operation → Context → GrantAuth → List Value → M Value
 grantCall c op ctx ga xs = do
-  coin ← (if shielded op then held ctx (get 1 xs) else return none)
+  coin ← readWithdrawalCoin op ctx xs
   (id , g) ← authenticateGrant c ctx ga
   spent ← scopeCheck op ctx ga xs coin g
   (if shielded op then (do
-    assert (number (at 2 coin) ≤ᵇ maxCoinValue ga) "coin above max_coin_value"
+    assert (number (CoinFields.value coin) ≤ᵇ maxCoinValue ga) "coin above max_coin_value"
     encryption ← read "enc_key"
     assert (equal (encryptionKey ga) encryption) "stale encryption key") else return tt)
   h ← challenge c true (operationName op) ctx (authorisation ga)
-    (b32 id ∷ u64 (grantIssuedAt g) ∷ grantChallengeArgs op xs coin ga) (number (grantNonce g))
+    (grantChallengeAtoms op xs coin ga id g) (number (grantNonce g))
   settle c ga id g h spent
   result ← body op ctx xs coin none
   appendChange op result

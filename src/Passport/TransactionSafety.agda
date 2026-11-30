@@ -4,9 +4,7 @@ open import Conformance.FullAccountTypes
 open import Midnight.ContractDSL.SymbolicSigning using (Ownership)
 import Conformance.FullAccountSignatureBinding as SignatureBinding
 
--- Local withdrawal safety vocabulary; reader entry: TransactionSafetyProperties.
--- An occurrence contains the actual committed dispatcher transition. WithdrawalCall
--- tests that call's resolved operation, without choosing its authorisation branch.
+-- Withdrawal safety predicates; theorem: TransactionSafetyProperties.
 module Passport.TransactionSafety (P : Primitives) (address : Value)
   (ownership : SignatureBinding.Key P → Ownership) where
 
@@ -18,8 +16,8 @@ import Conformance.FullAccountGrantScope P as Scope
 open import Conformance.FullAccountGrantSecurity P
 open import Data.Bool.Base using (false)
 open import Data.Empty using (⊥)
-open import Data.List.Base using ([]; _∷_; take)
-open import Data.Maybe.Base using (Maybe; just; nothing)
+open import Data.List.Base using ([]; _∷_)
+open import Data.Maybe.Base using (Maybe; just)
 open import Data.Nat.Base using (_+_; _≤_)
 open import Data.Product.Base using (Σ; _×_)
 import Passport.AccountSecurity P address ownership as Security
@@ -40,10 +38,10 @@ withdrawalEntry (just (Runtime.grant _ op)) = Withdrawal op
 withdrawalEntry _ = ⊥
 
 WithdrawalCall : ∀ {s t} → CommittedOccurrence s t → Set
-WithdrawalCall event = withdrawalEntry (resolve (RuntimeCall.request (CommittedOccurrence.call event)))
+WithdrawalCall event = withdrawalEntry (Runtime.resolve (RuntimeCall.request (CommittedOccurrence.call event)))
 
--- Every amount in this episode was observed in the deployment-rooted history.
--- The bound adds this accepted withdrawal, not merely the caller's spentPrev.
+-- HistoricalCap adds this withdrawal to the matching issuance's historical
+-- total without using the call's presented spentPrev as the prior total.
 HistoricalCap : ∀ {s c op ctx ga xs} → Runs.History s → GrantCallEvidence c op ctx ga xs s → Set
 HistoricalCap {op = op} {xs = xs} h evidence = Σ Episode λ ep →
   findEpisode (GrantCallEvidence.identifier evidence) (Book.current (historyBook h)) ≡ just ep ×
@@ -55,17 +53,8 @@ ConsumedCredentials : ∀ {c op ctx xs s v t} → Device.DeviceCall c op ctx xs 
 ConsumedCredentials {c} {op} {ctx} {xs} {t = t} evidence =
   equal (Device.Authorisation.current (Device.DeviceCall.authorised evidence))
     (Device.DeviceCall.rolledEntry evidence) ≡ false →
-  ∀ {ctx′ a digest next after} → self ctx′ ≡ self ctx → a ≡ Device.deviceAuth c op xs →
+  ∀ {ctx′ a digest next after} → self ctx′ ≡ self ctx → a ≡ Runtime.deviceAuth c op xs →
   ¬ Device.Authorisation c ctx′ a digest t next after
-
-HistoricalTokenExclusion : ∀ {s t} → Replay.Spend s t → Set
-HistoricalTokenExclusion {t = t} old = ∀ {later final} (trace : Runs.Trace t later)
-  (next : Replay.Spend later final) → Replay.SameIssuance old trace next →
-  Replay.RelevantRequestBinding (Replay.Spend.signingKey old) (Replay.Spend.request old)
-    (Replay.Spend.signingKey next) (Replay.Spend.request next) →
-  Binding.Symbolic.token ownership (Replay.Spend.signingKey old) (Replay.Spend.request old) ≢
-    Binding.Symbolic.token ownership (Replay.Spend.signingKey next) (Replay.Spend.request next)
-
 
 module _ {s t} (h : Runs.History s) (event : CommittedOccurrence s t)
   (policy : Scope.IntendedPolicy) where
@@ -76,15 +65,14 @@ module _ {s t} (h : Runs.History s) (event : CommittedOccurrence s t)
     call = CommittedOccurrence.call event
     answer = CommittedOccurrence.answer event
 
-  -- Scope and spent-opening assumptions apply only if this actual call resolves
-  -- to a grant. They supply concrete openings, never a safety certificate.
+  -- The opening premises apply only to the actual resolved grant call.
   IntendedOpening : Set
   IntendedOpening = ∀ c op → Resolved event (Runtime.grant c op) →
     Scope.IntendedGrant c ctx (Runtime.parseGrantAuth c op xs) s policy
 
   ScopeAgreement : Set
   ScopeAgreement = ∀ c op → Resolved event (Runtime.grant c op) →
-    Scope.RelevantOpeningsAgree op ctx (Runtime.parseGrantAuth c op xs) (take 3 xs) policy
+    Scope.RelevantOpeningsAgree op ctx (Runtime.parseGrantAuth c op xs) (Runtime.grantArguments xs) policy
 
   SpendAgreement : Set
   SpendAgreement = ∀ c op → Resolved event (Runtime.grant c op) →
@@ -93,17 +81,17 @@ module _ {s t} (h : Runs.History s) (event : CommittedOccurrence s t)
   data SafeWithdrawal : Security.SignedRequest → Set where
     deviceWithdrawal : ∀ c op → Withdrawal op → Resolved event (Runtime.device c op) →
       (evidence : Device.DeviceCall c op ctx xs s answer t) →
-      (checked : Binding.Verified c (Device.deviceAuth c op xs) (Device.DeviceCall.challengeValue evidence)) →
+      (checked : Binding.Verified c (Runtime.deviceAuth c op xs) (Device.DeviceCall.challengeValue evidence)) →
       Security.Encodes (Security.calledRequest evidence) (Binding.signedDigest checked) →
       ConsumedCredentials evidence → SafeWithdrawal (Security.calledRequest evidence)
     grantWithdrawal : ∀ c op → (withdrawal : Withdrawal op) → (resolved : Resolved event (Runtime.grant c op)) →
-      (final : GrantFinalState c op ctx (Runtime.parseGrantAuth c op xs) (take 3 xs) s t) →
+      (final : GrantFinalState c op ctx (Runtime.parseGrantAuth c op xs) (Runtime.grantArguments xs) s t) →
       (checked : Binding.Verified c (authorisation (Runtime.parseGrantAuth c op xs))
         (GrantCallEvidence.challengeValue (GrantFinalState.callEvidence final))) →
       Security.Encodes (Security.grantedRequest (GrantFinalState.callEvidence final)) (Binding.signedDigest checked) →
-      Scope.SemanticScope op ctx (Runtime.parseGrantAuth c op xs) (take 3 xs) policy →
+      Scope.SemanticScope op ctx (Runtime.parseGrantAuth c op xs) (Runtime.grantArguments xs) policy →
       HistoricalCap h (GrantFinalState.callEvidence final) →
-      HistoricalTokenExclusion
+      Replay.HistoricalTokenExclusion ownership
         (record { curve = c ; operation = op ; event = event ; resolved = resolved ; finalState = final }) →
       SafeWithdrawal (Security.grantedRequest (GrantFinalState.callEvidence final))
 

@@ -7,25 +7,20 @@ import Conformance.FullAccountSignatureBinding as SignatureBinding
 module Passport.AccountSecurityProof (P : Primitives) (address : Value)
   (ownership : SignatureBinding.Key P → Ownership) where
 
-open import Data.Bool.Base using (Bool; true; false; not; _∧_; if_then_else_)
-open import Data.Bool.ListAction using (all)
+open import Data.Bool.Base using (true; false)
 open import Data.Empty using (⊥; ⊥-elim)
-open import Data.List.Base using (List; []; _∷_; map; take)
-import Data.List.Membership.DecPropositional as Membership
-open import Data.List.Membership.Propositional using (_∈_; _∉_)
+open import Data.List.Base using (List; []; _∷_; map)
+open import Data.List.Membership.Propositional using (_∈_)
 open import Data.List.Relation.Unary.All as AllBase using (All; []; _∷_)
 open import Data.List.Relation.Unary.Any using (here; there)
 import Data.List.Relation.Unary.All.Properties as All
-open import Data.Maybe.Base using (Maybe; just; nothing; maybe′)
+open import Data.Maybe.Base using (Maybe; just; maybe′)
 open import Data.Maybe.Properties using (just-injective)
 open import Data.Product using (Σ; _×_; _,_; proj₁; proj₂; uncurry′)
-import Data.String as String
 open import Data.Sum.Base using (_⊎_; inj₁; inj₂)
 open import Data.Unit.Base using (tt)
 open import Relation.Binary.Construct.Closure.ReflexiveTransitive using (ε; _◅_)
 open import Relation.Binary.PropositionalEquality
-open import Relation.Nullary using (Dec; yes; no; does)
-open import Relation.Nullary.Decidable using (toWitnessFalse)
 
 open import Conformance.FullAccountTypes
 import Conformance.FullAccount as Model
@@ -35,13 +30,15 @@ open import Conformance.FullAccountBody P using (Operation; withdrawUnshielded; 
 open import Conformance.FullAccountCrypto P using (challengeAt; hash; hashTag; schnorr; verify)
 import Conformance.FullAccountDeviceSecurityProperties as DeviceProperties
 open import Conformance.FullAccountExecution using (Run; run; Succeeded; succeeded)
-open import Conformance.FullAccountGrant P using (authorisation; grantCall; grantId)
+open import Conformance.FullAccountGrant P using (authorisation; grantId; grantChallengeAtoms; grantCoin; Withdrawal)
 import Conformance.FullAccountGrantSecurityProperties as GrantProperties
 open import Conformance.FullAccountLayouts using (module SubmitArguments; grantNonce)
 import Conformance.FullAccountRecoverySecurityProperties as RecoveryProperties
 import Conformance.FullAccountSignatureBindingProperties as BindingProperties
 import Midnight.ContractDSL.AdversarialLifecycleProperties as AdversarialProperties
 import Passport.Account as Account
+import Passport.AccountDispatchProof P as Dispatch
+open import Passport.AccountOccurrence P address using (Dispatched; dispatched)
 open import Passport.AccountLifecycle P using (Environment; RuntimeCall; executionContext; lifecycle)
 open import Passport.AccountSecurity P address ownership
 open import Passport.AccountRecoveryOccurrence P address using
@@ -49,7 +46,8 @@ open import Passport.AccountRecoveryOccurrence P address using
    ordinaryShieldedDeposit; Retains; refused; ordinary; Retained; done; kept)
 open Semantics using (Entrypoint; construct; activation; device; grant; depositPublic;
   depositPrivate; submitRecovery; finaliseRecovery; execute)
-open Device using (deviceArguments; deviceAuth; deviceCoin; verificationMessage)
+open Device using (deviceCoin; verificationMessage)
+open Semantics using (deviceArguments; deviceAuth; resolve; grantArguments)
 open Symbolic using (module Signatures)
 
 module BindingFacts = BindingProperties P
@@ -58,185 +56,6 @@ module GrantFacts = GrantProperties P
 module RecoveryFacts = RecoveryProperties P
 module JointFacts = AdversarialProperties.Properties lifecycle address Symbolic.interface
   requiredTokens
-
-------------------------------------------------------------------------
--- Dispatcher: a committed runtime transition resolved to a runtime entrypoint
-
-private
-  isConstructor : Entrypoint → Bool
-  isConstructor construct = true
-  isConstructor _ = false
-
-  true≢false : true ≢ false
-  true≢false ()
-
-  rejected≢accepted : ∀ {e v t es} → rejected {Value} e ≢ accepted v t es
-  rejected≢accepted ()
-
-  ∧-true : ∀ a {b} → a ∧ b ≡ true → a ≡ true × b ≡ true
-  ∧-true true eq = refl , eq
-  ∧-true false ()
-
-  -- One accepted conditional layer of `checked`.
-  then-branch : ∀ b {err x v t es} →
-    (if b then x else rejected err) ≡ accepted {Value} v t es → x ≡ accepted v t es
-  then-branch true ok = ok
-  then-branch false ()
-
-  else-branch : ∀ b {err x v t es} →
-    (if b then rejected err else x) ≡ accepted {Value} v t es → x ≡ accepted v t es
-  else-branch false ok = ok
-  else-branch true ()
-
-  transaction-committed : ∀ s r {v es t} →
-    Account.transaction s r ≡ (Account.committed v es , t) → r ≡ accepted v t es
-  transaction-committed s (rejected e) ()
-  transaction-committed s (accepted v t es) refl = refl
-
-  -- A Boolean property of every entry of a name table holds of whatever
-  -- lookupEntrypoint resolves from it.
-  lookup-all : ∀ (p : Entrypoint → Bool) n es {e} → all (λ entry → p (proj₂ entry)) es ≡ true →
-    Semantics.lookupEntrypoint n es ≡ just e → p e ≡ true
-  lookup-all p n [] _ ()
-  lookup-all p n ((k , e′) ∷ es) {e} holds found = choose (stringEqual n k) found
-    where
-    choose : ∀ b → (if b then just e′ else Semantics.lookupEntrypoint n es) ≡ just e → p e ≡ true
-    choose true same = subst (λ x → p x ≡ true) (just-injective same) (proj₁ (∧-true (p e′) holds))
-    choose false rest = lookup-all p n es (proj₂ (∧-true (p e′) holds)) rest
-
-  runtime-entries : all (λ entry → not (isConstructor (proj₂ entry))) Semantics.runtimeEntrypoints ≡ true
-  runtime-entries = refl
-
-  resolved-constructor : ∀ n → Semantics.lookupEntrypoint n Semantics.entrypoints ≡ just construct →
-    n ≡ "constructor"
-  resolved-constructor n found = decide (n String.≟ "constructor") found
-    where
-    decide : (d : Dec (n ≡ "constructor")) →
-      (if does d then just construct else Semantics.lookupEntrypoint n Semantics.runtimeEntrypoints)
-        ≡ just construct → n ≡ "constructor"
-    decide (yes same) _ = same
-    decide (no _) rest = ⊥-elim (true≢false (sym
-      (lookup-all (λ e → not (isConstructor e)) n Semantics.runtimeEntrypoints runtime-entries rest)))
-
-  -- The dispatcher resolves grant authentication only for withdrawals.
-  withdrawal : Operation → Bool
-  withdrawal withdrawUnshielded = true
-  withdrawal withdrawShielded = true
-  withdrawal withdrawToContract = true
-  withdrawal _ = false
-
-  grantWithdrawal : Entrypoint → Bool
-  grantWithdrawal (grant _ op) = withdrawal op
-  grantWithdrawal _ = true
-
-  grant-entries : all (λ entry → grantWithdrawal (proj₂ entry)) Semantics.entrypoints ≡ true
-  grant-entries = refl
-
-  withdrawal-sound : ∀ op → withdrawal op ≡ true → Grant.Withdrawal op
-  withdrawal-sound withdrawUnshielded _ = Grant.unshieldedWithdrawal
-  withdrawal-sound withdrawShielded _ = Grant.shieldedWithdrawal
-  withdrawal-sound withdrawToContract _ = Grant.contractWithdrawal
-  withdrawal-sound appendInbox ()
-  withdrawal-sound rotateEncKey ()
-  withdrawal-sound addDevice ()
-  withdrawal-sound removeDevice ()
-  withdrawal-sound issueGrant ()
-  withdrawal-sound revokeGrant ()
-  withdrawal-sound revokeAllGrants ()
-  withdrawal-sound publishRecovery ()
-  withdrawal-sound cancelRecovery ()
-
-  resolved-withdrawal : ∀ call {c op} → resolve call ≡ just (grant c op) → Grant.Withdrawal op
-  resolved-withdrawal call {op = op} found = withdrawal-sound op
-    (lookup-all grantWithdrawal (name call) Semantics.entrypoints grant-entries found)
-
-  -- Decided by evaluating the finite runtime name table.
-  constructor-not-runtime : "constructor" ∉ Model.runtimeNames P
-  constructor-not-runtime =
-    toWitnessFalse {a? = Membership._∈?_ String._≟_ "constructor" (Model.runtimeNames P)} _
-
-  runtime-not-constructor : (call : RuntimeCall) →
-    resolve (RuntimeCall.request call) ≢ just construct
-  runtime-not-constructor call found = constructor-not-runtime
-    (subst (_∈ Model.runtimeNames P) (resolved-constructor (name (RuntimeCall.request call)) found)
-      (RuntimeCall.runtime call))
-
-  dispatch-resolves : ∀ ctx call s →
-    Model.dispatch P ctx call s ≡ rejected (decoding "unknown runtime circuit") ⊎
-    Σ Entrypoint λ e → resolve call ≡ just e ×
-      Model.dispatch P ctx call s ≡ Semantics.checked e ctx (arguments call) s
-  dispatch-resolves ctx call s with Semantics.lookupEntrypoint (name call) Semantics.entrypoints
-  ... | nothing = inj₁ refl
-  ... | just e = inj₂ (e , refl , refl)
-
-  -- Every runtime entrypoint passes the same four validation layers before execute.
-  checked-execute : ∀ e ctx xs s {v t es} → isConstructor e ≡ false →
-    Semantics.checked e ctx xs s ≡ accepted v t es → execute e ctx xs s ≡ accepted v t es
-  checked-execute construct ctx xs s () ok
-  checked-execute (activation c) ctx xs s _ ok =
-    then-branch (Model.validState s) (then-branch (Model.validContext ctx)
-      (then-branch (Model.validArguments (Semantics.schema (activation c)) xs) ok))
-  checked-execute (device c op) ctx xs s _ ok =
-    then-branch (Model.validState s)
-      (else-branch (Semantics.needsCoin (device c op) ∧
-          not (Model.valid Model.qualifiedCoinT (heldCoin ctx)))
-        (then-branch (Model.validContext ctx)
-          (then-branch (Model.validArguments (Semantics.schema (device c op)) xs) ok)))
-  checked-execute (grant c op) ctx xs s _ ok =
-    then-branch (Model.validState s)
-      (else-branch (Semantics.needsCoin (grant c op) ∧
-          not (Model.valid Model.qualifiedCoinT (heldCoin ctx)))
-        (then-branch (Model.validContext ctx)
-          (then-branch (Model.validArguments (Semantics.schema (grant c op)) xs) ok)))
-  checked-execute depositPublic ctx xs s _ ok =
-    then-branch (Model.validState s) (then-branch (Model.validContext ctx)
-      (then-branch (Model.validArguments (Semantics.schema depositPublic) xs) ok))
-  checked-execute depositPrivate ctx xs s _ ok =
-    then-branch (Model.validState s) (then-branch (Model.validContext ctx)
-      (then-branch (Model.validArguments (Semantics.schema depositPrivate) xs) ok))
-  checked-execute submitRecovery ctx xs s _ ok =
-    then-branch (Model.validState s) (then-branch (Model.validContext ctx)
-      (then-branch (Model.validArguments (Semantics.schema submitRecovery) xs) ok))
-  checked-execute finaliseRecovery ctx xs s _ ok =
-    then-branch (Model.validState s) (then-branch (Model.validContext ctx)
-      (then-branch (Model.validArguments (Semantics.schema finaliseRecovery) xs) ok))
-
-  constructor-resolution : ∀ e → isConstructor e ≡ true → e ≡ construct
-  constructor-resolution construct _ = refl
-  constructor-resolution (activation _) ()
-  constructor-resolution (device _ _) ()
-  constructor-resolution (grant _ _) ()
-  constructor-resolution depositPublic ()
-  constructor-resolution depositPrivate ()
-  constructor-resolution submitRecovery ()
-  constructor-resolution finaliseRecovery ()
-
-  runtime-entrypoint : (call : RuntimeCall) → ∀ {e} →
-    resolve (RuntimeCall.request call) ≡ just e → isConstructor e ≡ false
-  runtime-entrypoint call {e} found = decide (isConstructor e) refl
-    where
-    decide : ∀ b → isConstructor e ≡ b → isConstructor e ≡ false
-    decide false same = same
-    decide true same = ⊥-elim (runtime-not-constructor call
-      (trans found (cong just (constructor-resolution e same))))
-
-  committed-dispatch : ∀ {ctx call before answer effects after} →
-    Account.Transition P ctx call before (Account.committed answer effects) after →
-    Model.dispatch P ctx call before ≡ accepted answer after effects
-  committed-dispatch {ctx} {call} {before} committed =
-    transaction-committed before (Model.dispatch P ctx call before) (Account.execution committed)
-
-  accepted-dispatch : ∀ env (call : RuntimeCall) {before answer effects after} →
-    Account.Transition P (executionContext address env) (RuntimeCall.request call) before
-      (Account.committed answer effects) after →
-    Σ Entrypoint λ e → isConstructor e ≡ false × Dispatched e env call before answer after effects
-  accepted-dispatch env call {before} committed
-    with dispatch-resolves (executionContext address env) (RuntimeCall.request call) before
-  ... | inj₁ unknown =
-    ⊥-elim (rejected≢accepted (trans (sym unknown) (committed-dispatch committed)))
-  ... | inj₂ (e , found , via) = e , runtime-entrypoint call found , dispatched found
-    (checked-execute e (executionContext address env) (arguments (RuntimeCall.request call)) before
-      (runtime-entrypoint call found) (trans (sym via) (committed-dispatch committed)))
 
 ------------------------------------------------------------------------
 -- Source paths: evaluator evidence and the requests the before state yields
@@ -252,10 +71,10 @@ private
     grantId c ctx ga s ≡ accepted id t₁ es₁ →
     lookup "grants" id s ≡ accepted g t₂ es₂ →
     challengeAt c true (operationName op) (self ctx) (authorisation ga)
-      (Grant.grantChallengeAtoms op ys (Grant.grantCoin op ctx) ga id g)
+      (grantChallengeAtoms op ys (grantCoin op ctx) ga id g)
       (number (grantNonce g)) s ≡ accepted h t₃ es₃ →
     Binding.verifiedDigest c (authorisation ga) h "invalid grant signature" ≡ just d →
-    grantRequests c op ctx ga ys s ≡ grantRequest c op ctx ga ys id g ∷ []
+    grantRequests c op ctx ga ys s ≡ Binding.grantRequest c op ctx ga ys id g ∷ []
   grant-requests c op ctx ga ys s identified recorded challenged gate
     rewrite identified | recorded | challenged | gate = refl
 
@@ -326,10 +145,10 @@ private
     encodes = BindingFacts.authorisation-message c false op (self ctx) a E.atoms (number E.nonce)
       (Run.execution E.challengeComputed) checked
 
-  grant-call : ∀ env call c op {before answer after effects} →
+  grant-call : ∀ env call c op {before answer after effects} → Withdrawal op →
     Dispatched (grant c op) env call before answer after effects →
     AcceptedWith env call before answer after effects
-  grant-call env call c op {before} {answer} {after} {effects} d =
+  grant-call env call c op {before} {answer} {after} {effects} spend d =
     grantedRequest evidence ∷ [] , grantAuthorised c op d spend final checked encodes ,
     trans (signed-resolved before env call (Dispatched.resolved d))
       (grant-requests c op ctx ga ys before (Run.execution (Granted.identified evidence))
@@ -339,9 +158,8 @@ private
     ctx = executionContext address env
     xs = arguments (RuntimeCall.request call)
     ga = Semantics.parseGrantAuth c op xs
-    ys = take 3 xs
+    ys = grantArguments xs
     a = authorisation ga
-    spend = resolved-withdrawal (RuntimeCall.request call) (Dispatched.resolved d)
     final : Grant.GrantFinalState c op ctx ga ys before after
     final = GrantFacts.grant-final-state c op ctx ga ys spend
       (Dispatched.executed d)
@@ -352,7 +170,7 @@ private
       (Run.execution (Granted.verified evidence))
     checked = BindingFacts.verification-evidence c a h "invalid grant signature" verification
     encodes = BindingFacts.authorisation-message c true op (self ctx) a
-      (Grant.grantChallengeAtoms op ys (Grant.grantCoin op ctx) ga
+      (grantChallengeAtoms op ys (grantCoin op ctx) ga
         (Granted.identifier evidence) (Granted.grantRecord evidence))
       (number (grantNonce (Granted.grantRecord evidence)))
       (Run.execution (Granted.challenged evidence)) checked
@@ -404,17 +222,17 @@ accepted-call : ∀ env (call : RuntimeCall) {before answer effects after} →
     (Account.committed answer effects) after →
   Σ (List SignedRequest) λ requests → AcceptedCall env call before answer after effects requests ×
     signedRequests before env call ≡ requests
-accepted-call env call {before} committed with accepted-dispatch env call committed
-... | construct , () , _
-... | activation c , _ , d = activation-call env call c d
-... | device c op , _ , d = device-call env call c op d
-... | grant c op , _ , d = grant-call env call c op d
-... | depositPublic , _ , d =
+accepted-call env call {before} committed with Dispatch.dispatches address env call committed
+... | e , d with Dispatch.runtime-entrypoint call (Dispatched.resolved d)
+...   | Semantics.activationEntry c = activation-call env call c d
+...   | Semantics.deviceEntry c op = device-call env call c op d
+...   | Semantics.grantEntry c op w = grant-call env call c op w d
+...   | Semantics.publicDepositEntry =
   [] , depositedUnshielded d , signed-resolved before env call (Dispatched.resolved d)
-... | depositPrivate , _ , d =
+...   | Semantics.privateDepositEntry =
   [] , depositedShielded d , signed-resolved before env call (Dispatched.resolved d)
-... | submitRecovery , _ , d = recovery-call env call d
-... | finaliseRecovery , _ , d =
+...   | Semantics.submissionEntry = recovery-call env call d
+...   | Semantics.finalisationEntry =
   [] , recoveryFinalised d
     (RecoveryFacts.finalise-evidence (executionContext address env) (Dispatched.executed d)) ,
   signed-resolved before env call (Dispatched.resolved d)
@@ -496,8 +314,7 @@ private
   -- Deployment dispatches the constructor name, which resolves to construct.
   deployment-executes : ∀ ctx d {v s es} → Account.deploy P ctx d ≡ accepted v s es →
     execute construct ctx (constructorArguments d) (state []) ≡ accepted v s es
-  deployment-executes ctx d deployed = then-branch (Model.validContext ctx)
-    (then-branch (Model.validArguments (Semantics.schema construct) (constructorArguments d)) deployed)
+  deployment-executes ctx d = Dispatch.checked-execute construct ctx (constructorArguments d) (state [])
 
   Flagged : State → Set
   Flagged s = Σ Value λ p → Recovery.Stores s "pending_recovery" p × flag p ≡ true
@@ -505,6 +322,9 @@ private
   stores-unique : ∀ {s k v w} → Recovery.Stores s k v → Recovery.Stores s k w → v ≡ w
   stores-unique cell cell′ =
     just-injective (trans (sym (Recovery.Stores.observed cell)) (Recovery.Stores.observed cell′))
+
+  true≢false : true ≢ false
+  true≢false ()
 
   cleared-flag : ∀ {s} → Recovery.Stores s "pending_recovery" (bool false) → Flagged s → ⊥
   cleared-flag cleared (p , cell , flagged) =
@@ -560,7 +380,7 @@ private
   classify : ∀ e env call answer effects {s m t}
     (executed : Account.Transition P (executionContext address env) (RuntimeCall.request call) s
       (Account.committed answer effects) m) {rest : Runs.Trace m t} →
-    isConstructor e ≡ false → resolve (RuntimeCall.request call) ≡ just e →
+    Semantics.RuntimeEntrypoint e → resolve (RuntimeCall.request call) ≡ just e →
     Recovery.PendingEffect e (executionContext address env) (arguments (RuntimeCall.request call)) s m →
     Retained rest → Flagged m →
     SubmittedIn (Runs.event env call (Account.committed answer effects) executed ◅ rest) ⊎
@@ -600,8 +420,8 @@ private
     unchanged = transaction-reverted s (Model.dispatch P (executionContext address env)
       (RuntimeCall.request call) s) (Account.execution executed)
   step-origin (Runs.event env call (Account.committed answer effects) executed) retained flagged
-    with accepted-dispatch env call executed
-  ... | e , notConstructor , d = classify e env call answer effects executed notConstructor
+    with Dispatch.dispatches address env call executed
+  ... | e , d = classify e env call answer effects executed (Dispatch.runtime-entrypoint call (Dispatched.resolved d))
     (Dispatched.resolved d)
     (RecoveryFacts.pending-effect e (executionContext address env) (arguments (RuntimeCall.request call))
       (Dispatched.executed d))
@@ -656,8 +476,8 @@ finalisation-enacts-occurrence : ∀ env (call : RuntimeCall) {before answer eff
     (Account.committed answer effects) after →
   EnactsOccurrence (executionContext address env) (Runs.History.execution h) after
 finalisation-enacts-occurrence env call h finalising committed
-  with accepted-dispatch env call committed
-... | e , _ , dispatched found executed with trans (sym found) finalising
+  with Dispatch.dispatches address env call committed
+... | e , dispatched found executed with trans (sym found) finalising
 ...   | refl = enacts (pending-origin h F.pending F.isPending) finalisation
   where
   finalisation = RecoveryFacts.finalise-evidence (executionContext address env) executed
@@ -665,13 +485,6 @@ finalisation-enacts-occurrence env call h finalising committed
 
 ------------------------------------------------------------------------
 -- Focused reader-facing projections of the supporting certifications
-
-dispatches : ∀ env (call : RuntimeCall) {before answer effects after} →
-  Account.Transition P (executionContext address env) (RuntimeCall.request call) before
-    (Account.committed answer effects) after →
-  Σ Entrypoint λ e → Dispatched e env call before answer after effects
-dispatches env call committed with accepted-dispatch env call committed
-... | e , _ , evidence = e , evidence
 
 dispatched-requests : ∀ e env call {before answer effects after} →
   Dispatched e env call before answer after effects →

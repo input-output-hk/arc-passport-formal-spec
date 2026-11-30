@@ -1,3 +1,6 @@
+# Sending from Alice to Bob
+
+```agda
 {-# OPTIONS --safe --without-K #-}
 
 module Midnight.ContractDSL.Balance where
@@ -25,10 +28,21 @@ import Midnight.ContractDSL.AdmissionProperties as Admissions
 open import Midnight.ContractDSL.Hoare balanceLedger Assertion
 import Midnight.ContractDSL.Experiment as Experiments
 import Midnight.ContractDSL.Experiment.Properties as ExperimentProperties
+```
 
+## The send program
+
+`send` rejects zero before asking the [two-account ledger][balance-ledger]
+to transfer funds.
+
+```agda
 send : Account → ℕ → Program ⊤
 send a n = assert (0 <ᵇ n) emptyTransfer >> perform (ledger (transfer a n))
+```
 
+Skip the helper proofs to the [worked evaluation](#worked-evaluation).
+
+```agda
 private
   transfer-result : (a : Account) (n : ℕ) (s : State) {t : State} →
     prepare (transfer a n) s ≡ inj₂ (tt , t) →
@@ -54,7 +68,11 @@ send-conserves : (a : Account) (n : ℕ) (s : State) {t : State} {j : Journal} �
   eval (send a n) s ≡ inj₂ (finished tt t j) → total t ≡ total s
 send-conserves a n s ev with send-details a n s ev
 ... | positive , enough , refl , recorded = move-conserves a n s enough
+```
 
+## Building and admitting a transaction
+
+```agda
 balanceContract : Contracts.Contract balanceLedger Assertion
 balanceContract = record
   { self = 23 ; EntryPoint = Account ; Input = λ _ → ℕ
@@ -75,7 +93,20 @@ preserves a n s pre with eval (send a n) s in evaluated
 ... | inj₁ err = tt
 ... | inj₂ (finished x t j) with x
 ... | tt = trans (send-conserves a n s evaluated) pre
+```
 
+<a name="worked-evaluation"></a>
+
+### Worked evaluation
+
+`send alice 3` takes balances from `(10, 2)` to `(7, 5)`. The journal
+records the transfer and `tt`, with no balance read. The same
+transaction can be submitted again to reach `(4, 8)` because the transfer
+still returns `tt`. When Alice has only 1 unit left, replay rejects the
+transfer and leaves the balances unchanged. A recorded read of 10 would
+fail replay at 7 even while the transfer can still succeed.
+
+```agda
 initial afterFirst afterSecond : State
 initial = balances 10 2
 afterFirst = balances 7 5
@@ -98,7 +129,6 @@ validTx = record
 accepted-first : admit initial (submit slot validTx) ≡ (afterFirst , accepted)
 accepted-first = refl
 
--- Unit-result transfers rebase while funds remain; replay is not banned.
 accepted-again : admit afterFirst (submit slot validTx) ≡ (afterSecond , accepted)
 accepted-again = refl
 
@@ -116,7 +146,16 @@ spent-rejected = refl
 
 exact-balance-conflicts : replay slot (operated (readBalance alice) 10 ∷ []) afterFirst ≡ nothing
 exact-balance-conflicts = refl
+```
 
+Next: [deployment and call histories][lifecycle], including refused calls.
+
+## Conservation and client examples
+
+Admission and reachable protocol and client states preserve the initial
+total of 12.
+
+```agda
 accepted-conserves : (s : State) (q : Submission) → Conserved s →
   Conserved (proj₁ (admit s q))
 accepted-conserves s q pre with admit s q in admitted
@@ -134,7 +173,6 @@ client-system-conserves : ∀ {st} → Reach.Reachable clientSystem st →
   Conserved (B.ledgerState st)
 client-system-conserves reached =
   A.admissions-preserve preserves (BProof.system-admissions slot initial reached) refl
-
 
 successStrategy : Strat B.ClientQuery B.ClientAnswer
 successStrategy = ask (B.prepareDraft alice 3 B.neutralArtifact) λ
@@ -159,3 +197,7 @@ fundsStrategy = ask (B.sendEnvelope (B.certifiedEnvelope (B.certifiedDraft valid
           ; _ → out false }
       ; _ → out false }
   ; _ → out false }
+```
+
+[balance-ledger]: https://github.com/input-output-hk/arc-passport-formal-spec/blob/main/src/Midnight/ContractDSL/BalanceLedger.lagda.md
+[lifecycle]: https://github.com/input-output-hk/arc-passport-formal-spec/blob/main/src/Midnight/ContractDSL/Lifecycle.lagda.md

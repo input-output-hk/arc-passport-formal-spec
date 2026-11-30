@@ -2,11 +2,12 @@
 
 open import Conformance.FullAccountTypes using (Primitives; Value)
 
--- A pending recovery has an actual submission occurrence in the account's
--- history, with no intervening accepted submit, cancel or finalise. Finalising
--- enacts that occurrence's installed fields after its deadline. This is local
--- source safety, not consent, fairness or ledger adoption. Full guard evidence
--- remains available in AccountSecurityProof.finalisation-enacts-occurrence.
+-- In a deployment-rooted history, a pending recovery comes from an accepted
+-- submission with no intervening accepted submit, cancel or finalise.
+-- A committed finalisation occurs at or after that submission's deadline.
+-- It installs the successor as the sole device entry and installs the submitted
+-- recovery key. Passport.AccountSecurityProof.finalisation-enacts-occurrence
+-- gives the guard evidence for both calls in that history.
 module Passport.AccountRecoveryOccurrenceProperties (P : Primitives) (address : Value) where
 
 open import Data.Bool.Base using (true)
@@ -30,15 +31,15 @@ pending-origin = Proof.pending-origin
 
 finalisation-enacts-occurrence : ∀ env (call : RuntimeCall) {before answer effects after} →
   (h : Runs.History before) →
-  Semantics.lookupEntrypoint (name (RuntimeCall.request call)) Semantics.entrypoints
+  Semantics.resolve (RuntimeCall.request call)
     ≡ just Semantics.finaliseRecovery →
   Account.Transition P (executionContext address env) (RuntimeCall.request call) before
     (Account.committed answer effects) after →
   EnactsOccurrence (executionContext address env) (Runs.History.execution h) after
 finalisation-enacts-occurrence = Proof.finalisation-enacts-occurrence
 
--- Signing and token extraction cannot affect this claim. For the concrete
--- AccountSecurity.Histories, instantiate S with AccountSecurity.Symbolic.interface
+-- The joint result projects the contract trace and omits signing steps.
+-- For AccountSecurity.Histories, instantiate S with AccountSecurity.Symbolic.interface
 -- and required with AccountSecurity.requiredTokens (at the same P/address/ownership).
 module Joint (S : Signing.Interface 0ℓ)
   (required : State → Environment → RuntimeCall → List (Signing.Model.Token S)) where

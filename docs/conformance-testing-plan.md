@@ -17,8 +17,6 @@ impure-circuit surface and fails on pin or surface drift.
 
 Use [`Passport.lagda.md`](../src/Passport.lagda.md) for source navigation and the
 [proof status report](proof-status-report.md) for checked claims and assumptions.
-This document records implementation pins, exercised comparisons and reproduction,
-not a second theorem inventory.
 
 [`full-main.ts`](../conformance/harness/full-main.ts) independently runs the
 generated constructor/circuits with production witnesses, the compiled Agda
@@ -29,14 +27,15 @@ time/context reads and native asset descriptions. It is not an extension of
 the recovery slice's certified-transaction admission API: `Account.Transition`
 does not certify a delayed on-chain replay. The earlier `Program`/`Contract`
 admission theorems therefore do not automatically apply to this new relation.
-The wrapper's structural determinism and rejection atomicity must not be read
-as circuit-specific invariants or native transaction-semantics evidence.
+The wrapper proves structural determinism and rejection atomicity in its own
+model. These results establish neither circuit-specific invariants nor native
+transaction semantics.
 
-The [ledger-adoption boundary](ledger-adoption-boundary.md) specifies what
-local execution lacks for authenticated adoption. Its [executed evidence](ledger-adoption-boundary.md#executed-evidence-and-precise-limits)
-distinguishes VM-only transcript replay from disabled-validation native
-`LedgerState.apply` on separately seeded diagnostic schedules. Neither is
-full-validation adoption; see the [proving-resource blocker](ledger-adoption-boundary.md#current-platform-and-full-validation-blocker).
+The [ledger-adoption boundary](ledger-adoption-boundary.md) lists the evidence
+needed for authenticated adoption. Its [executed evidence](ledger-adoption-boundary.md#executed-evidence-and-precise-limits)
+covers two separate checks: VM-only transcript replay and native
+`LedgerState.apply` on separately seeded diagnostic schedules with validation
+checks disabled. Full-validation adoption remains blocked by [access to proving resources](ledger-adoption-boundary.md#current-platform-and-full-validation-blocker).
 
 ### Deployment-rooted local histories
 
@@ -127,20 +126,20 @@ Separate audits record the [native signature and digest probes](cryptographic-as
 the [native commitment probes](commitment-binding-audit.md#executed-native-evidence)
 and the [compiled Agda digest-vector comparison](commitment-binding-audit.md#serialization-verification-and-changed-path-smoke).
 
-The durability/binding probe exercised 123 native observations across both
-shielded destination paths and all three schemes, with production signatures
-and X25519/HKDF/AES-GCM. Controls included correct encryption, exact spends,
+The durability and binding probe recorded 123 native observations across both
+shielded destination paths and all three schemes using production signatures
+and X25519/HKDF/AES-GCM. Controls covered correct encryption, exact spends,
 stale-key refusal and replay preservation. Authorized grant withdrawals accepted
-wrong-change ciphertext and ciphertext for another real key; device withdrawals
-returned change before separate client inbox backfill. These are
-[counterexample findings](proof-status-report.md#other-findings), not on-chain
-attack or impossibility results.
+wrong-change ciphertext and ciphertext for another real key. Device withdrawals
+returned change before the client separately backfilled the inbox. The
+[counterexample findings](proof-status-report.md#other-findings) concern these
+local executions and establish neither an on-chain attack nor an impossibility result.
 
 ### Local history invariants
 
-The [status report](proof-status-report.md#grants-map-mutation-effects) owns the
-source/history claim inventory, including spending, revocation, accounting and
-restricted outsider preservation. Focused native/model evidence remains separate:
+For source and history claims about spending, revocation, accounting and
+restricted outsider preservation, see the
+[status report](proof-status-report.md#grants-map-mutation-effects).
 
 | Focused comparison | Recorded coverage |
 |---|---|
@@ -254,26 +253,24 @@ effects and ZK/on-chain execution. The npm WASM package supplies no source
 
 ## Recovery-slice comparison
 
-The earlier custody/recovery slice has a separate
-[assurance and reproduction route](conformance-recovery.md), including the
-source/repaired pins, repair boundary, enrolled repeatable gate and recorded
-results. Its corrected-contract recovery-admission theorem and assumptions are
-described in [checked formal scope](conformance-recovery.md#checked-formal-scope);
-they do not transfer to the full-account local `Transition` relation.
-The [archived custody spike](conformance-spike.md) used Passport `68bbde28`,
-not the full-account target.
+The [assurance and reproduction route](conformance-recovery.md) gives the
+original and repaired pins, the repair boundary, the enrolled repeatable gate
+and the recorded results for the earlier custody/recovery slice. Its
+[checked formal scope](conformance-recovery.md#checked-formal-scope) states the
+corrected-contract recovery-admission theorem and assumptions, which do not
+transfer to the full-account local `Transition` relation.
+The [archived custody spike](conformance-spike.md) ran against Passport `68bbde28`,
+a different target from the full-account comparison.
 
-The slice uses two complementary oracles:
-
-- **Execute and compare:** run the implementation and compiled model with the
-  same calls and signer bits; compare verdict, abort code, signature material,
-  post-state up to collection order and the unread bit stream.
-- **Check an observation:** the
-  [runtime monitor](conformance-recovery.md#runtime-transition-monitor) decides
+- Execute the implementation and compiled model with the same calls and signer
+  bits. Compare the verdict, abort code, signature material, post-state up to
+  collection order and unread bit stream.
+- To check an observation without controlling wallet randomness, use the
+  [runtime monitor](conformance-recovery.md#runtime-transition-monitor). It checks
   whether the supplied initial state, raw invocation or frozen candidate,
-  observed outcome and final state match the model. This needs no control over
-  wallet randomness. Raw-candidate validation re-executes the claimed journal
-  against its build state before certified admission; it is not ZK verification.
+  observed outcome and final state match the model. For a raw candidate, it
+  re-executes the claimed journal against the build state before certified
+  admission. It does not verify a ZK proof.
 
 `Conformance.Coins` and injectable signer draws supply both sides with the same
 bit stream. Finite agreement under those draws is not a distributional or
@@ -289,14 +286,14 @@ invisible.
 ### Backend and comparison limits
 
 - The compiled recovery model runs through MAlonzo/GHC.
-- Recovery signer loops are bounded at 512 draws per nonce and 512 grinds.
-  At nonce acceptance probability about 0.057, the stated draw-exhaustion
-  probability is below `10⁻¹²`. Exhaustion is reported as `stuck`, never agreement;
-  comparisons claim only executions within those bounds.
-- Historical abort matching uses implementation message substrings and is
-  sensitive to source edits. The pinned gate rejects input drift; the
-  full-account runner also rejects entrypoint-surface drift rather than skipping
-  changed circuits.
+- Recovery signer loops allow up to 512 draws per nonce and 512 grinds. At nonce
+  acceptance probability about 0.057, the stated draw-exhaustion probability
+  is below `10⁻¹²`. The comparison covers only executions within those bounds
+  and records exhaustion as `stuck`, without counting it as agreement.
+- Historical abort matching relies on substrings of implementation messages,
+  so source edits can change the matches. The pinned gate rejects input drift.
+  The full-account runner rejects changes to the entrypoint surface instead
+  of skipping changed circuits.
 - Implementation VM transcript replay does not translate those transcripts into
   recovery-model journals or authenticate declared coin effects. The
   [monitor boundary](conformance-recovery.md#implementation-fixtures-and-replay-boundary)

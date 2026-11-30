@@ -3,9 +3,8 @@
 open import Conformance.Primitives
 import Conformance.RecoveryAuthorityDefinitions
 
--- Corrected recovery excludes a fixed compromise set under key separation and
--- the separate TracePolicy hypothesis in RecoveryAuthorityDefinitions.
--- Evaluation-only resets and accepted-finalisation trace claims are distinct.
+-- KeySeparation spans epochs and counters. TracePolicy applies InputPolicy
+-- even to rejected attempts; admission does not enforce it.
 -- Proofs: RecoveryAuthorityProof; evaluation/admission boundary: RecoveryExecution.
 -- Assumptions and limits: docs/conformance-recovery.md#checked-formal-scope.
 module Conformance.RecoveryAuthority (P : Primitives)
@@ -42,8 +41,8 @@ compromised-key-excluded : ∀ {s} pk counter → Safe s → Compromised pk →
   ¬ DeviceAuthority s pk counter
 compromised-key-excluded = Proof.authority-excluded
 
--- Recovery can establish the invariant even when the old device set is unsafe;
--- the successor entry must be unrelated to every compromised key encoding.
+-- Local finalisation needs no safety premise on the old devices. Its pending
+-- entry must differ from every compromised-key encoding at every epoch and counter.
 recovery-resets-authority : ∀ {s result t journal} → EntrySafe (pendingEntry s) →
   eval (finaliseRecovery corrected) s ≡ inj₂ (finished result t journal) → Safe t
 recovery-resets-authority = Proof.finalise-reset
@@ -64,12 +63,15 @@ recovery-trace-exclusion : ∀ {s recovered t result journal} → EntrySafe (pen
   ∀ pk counter → Compromised pk → ¬ DeviceAuthority t pk counter
 recovery-trace-exclusion = Proof.recovery-trace-exclusion
 
+-- The safety premise applies to the pending entry in the admission state.
 accepted-finalisation-resets-authority : ∀ now tx {s recovered} →
   Chain.Transaction.entry tx ≡ Account.recoverFinalise →
   EntrySafe (pendingEntry s) →
   Chain.admit s (Chain.submit now tx) ≡ (recovered , Chain.accepted) → Safe recovered
 accepted-finalisation-resets-authority = Proof.accepted-finalisation-reset
 
+-- Only the pending entry needs to be safe at reset; the old device set may be
+-- unsafe. TracePolicy applies to every subsequent attempt, including refusals.
 accepted-recovery-trace-exclusion : ∀ now tx {s recovered t} →
   Chain.Transaction.entry tx ≡ Account.recoverFinalise →
   EntrySafe (pendingEntry s) →

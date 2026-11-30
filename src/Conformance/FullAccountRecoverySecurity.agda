@@ -171,21 +171,22 @@ publishWrites : List String
 publishWrites = "recovery_pk" ∷ "recovery_session" ∷ "recovery_phi" ∷ "recovery_phi_len" ∷
   "recovery_wrap" ∷ "recovery_version" ∷ []
 
--- Publication replaces the configured recovery authority; argument layout
--- [recovery_pk, session_nonce, phi1..phi4, phi_len, wrap] (FullAccountBody).
+-- Publication replaces the configured recovery authority.
 module Publication (xs : List Value) where
+  private module A = PublishArguments xs
+
   record Evidence (s t : State) : Set where
     field
       pendingFlag session oldRecoveryKey : Value
       idle : Stores s "pending_recovery" pendingFlag
       notPending : flag pendingFlag ≡ false
       sessionCell : Stores s "recovery_session" session
-      freshSession : equal (get 1 xs) session ≡ false
+      freshSession : equal A.sessionNonce session ≡ false
       recoveryKeyCell : Stores s "recovery_pk" oldRecoveryKey
-      freshRecoveryKey : equal (get 0 xs) oldRecoveryKey ≡ false
-      newKeyValid : Run (requireRecoveryKey (get 0 xs)) s tt s
-      installsRecoveryKey : Stores t "recovery_pk" (get 0 xs)
-      installsSession : Stores t "recovery_session" (get 1 xs)
+      freshRecoveryKey : equal A.recoveryKey oldRecoveryKey ≡ false
+      newKeyValid : Run (requireRecoveryKey A.recoveryKey) s tt s
+      installsRecoveryKey : Stores t "recovery_pk" A.recoveryKey
+      installsSession : Stores t "recovery_session" A.sessionNonce
       frame : Frames publishWrites s t
 
 ------------------------------------------------------------------------

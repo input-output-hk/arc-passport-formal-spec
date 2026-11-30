@@ -6,6 +6,8 @@ module Passport.GrantEffectsProof (P : Primitives) where
 
 
 import Conformance.FullAccount as Model
+open Model.AccountSemantics P using (RuntimeEntrypoint; activationEntry; deviceEntry; grantEntry; publicDepositEntry;
+  privateDepositEntry; submissionEntry; finalisationEntry; deviceArguments; grantArguments; parseGrantAuth)
 import Conformance.FullAccountDeviceSecurity P as DeviceSpec
 open DeviceSpec using (DeviceCall; Authorisation; Activation)
 open import Conformance.FullAccountBody P
@@ -18,7 +20,7 @@ import Conformance.FullAccountDeviceSecurityProof P as Device
 import Conformance.FullAccountGrantSecurityProof P as Grant
 import Conformance.FullAccountSignatureBindingProof P as Binding
 open import Data.Bool.Base using (Bool; true; false; not; _∧_; _∨_; if_then_else_)
-open import Data.List.Base using (List; []; _∷_; _++_; take)
+open import Data.List.Base using (List; []; _∷_; _++_)
 import Data.List.Relation.Unary.All as All
 open import Data.Maybe.Base using (just; nothing)
 open import Data.Maybe.Properties using (just-injective)
@@ -296,7 +298,7 @@ body-effect cancelRecovery ctx xs coin entry frame r = kept (trans
 device-effect : ∀ c op ctx xs {s v t} →
   Run (Model.AccountSemantics.deviceCall P c op ctx xs) s v t → GrantEffect s t
 device-effect c op ctx xs {s} r = body-effect op ctx
-  (DeviceSpec.deviceArguments op xs)
+  (deviceArguments op xs)
   (DeviceSpec.deviceCoin op ctx) (DeviceCall.callerEntry D)
   (cell-frame "grants" s (DeviceCall.authorisedState D)
     (Authorisation.unchanged (DeviceCall.authorised D) "grants" refl refl refl)) (DeviceCall.bodyRun D)
@@ -417,27 +419,10 @@ execute-effect (activationEntry c) ctx xs {s} {t = t} r = kept
     (Device.activation-evidence c ctx (Model.AccountSemantics.parseActivation P c xs) (get 1 xs) r)
     "grants" refl refl refl refl refl))
 execute-effect (deviceEntry c op) ctx xs r = device-effect c op ctx xs r
-execute-effect (grantEntry c withdrawUnshielded w) ctx xs r = grantSpent c withdrawUnshielded ctx
-  (Model.AccountSemantics.parseGrant P c (Data.List.Base.drop 3 xs) none none) (take 3 xs) w
-  (spend-mutation c withdrawUnshielded ctx
-    (Model.AccountSemantics.parseGrant P c (Data.List.Base.drop 3 xs) none none) (take 3 xs) w r)
-execute-effect (grantEntry c withdrawShielded w) ctx xs r = grantSpent c withdrawShielded ctx
-  (Model.AccountSemantics.parseGrant P c (Data.List.Base.drop 5 xs) (get 3 xs) (get 4 xs)) (take 3 xs) w
-  (spend-mutation c withdrawShielded ctx
-    (Model.AccountSemantics.parseGrant P c (Data.List.Base.drop 5 xs) (get 3 xs) (get 4 xs)) (take 3 xs) w r)
-execute-effect (grantEntry c withdrawToContract w) ctx xs r = grantSpent c withdrawToContract ctx
-  (Model.AccountSemantics.parseGrant P c (Data.List.Base.drop 5 xs) (get 3 xs) (get 4 xs)) (take 3 xs) w
-  (spend-mutation c withdrawToContract ctx
-    (Model.AccountSemantics.parseGrant P c (Data.List.Base.drop 5 xs) (get 3 xs) (get 4 xs)) (take 3 xs) w r)
-execute-effect (grantEntry c appendInbox ()) ctx xs r
-execute-effect (grantEntry c rotateEncKey ()) ctx xs r
-execute-effect (grantEntry c addDevice ()) ctx xs r
-execute-effect (grantEntry c removeDevice ()) ctx xs r
-execute-effect (grantEntry c issueGrant ()) ctx xs r
-execute-effect (grantEntry c revokeGrant ()) ctx xs r
-execute-effect (grantEntry c revokeAllGrants ()) ctx xs r
-execute-effect (grantEntry c publishRecovery ()) ctx xs r
-execute-effect (grantEntry c cancelRecovery ()) ctx xs r
+execute-effect (grantEntry c op w) ctx xs r = grantSpent c op ctx ga args w (spend-mutation c op ctx ga args w r)
+  where
+  ga = parseGrantAuth c op xs
+  args = grantArguments xs
 execute-effect publicDepositEntry ctx xs {s} {t = t} r = kept (cell-frame "grants" s t (public-frame ctx xs r))
 execute-effect privateDepositEntry ctx xs {s} {t = t} r = kept (cell-frame "grants" s t (private-frame ctx xs r))
 execute-effect submissionEntry ctx xs {s} {t = t} r = kept (cell-frame "grants" s t (submit-frame ctx xs r))

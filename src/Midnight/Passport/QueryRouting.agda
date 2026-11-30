@@ -17,7 +17,8 @@
 --     two injectivity facts, all discharged here;
 --   * a tensor — `⊗₁-routesˡ/ʳ`, unconditional.
 --
--- Skip the indexer on the left, then take custody on the left of the remaining tensor.
+-- The route takes the right tensor branch past the indexer, then the left
+-- branch into custody.
 -- The levels take their factors as parameters: letting Agda invert an
 -- architecture term exhausts the heap.
 ------------------------------------------------------------------------

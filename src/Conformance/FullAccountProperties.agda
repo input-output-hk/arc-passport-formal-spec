@@ -19,20 +19,22 @@ import Conformance.FullAccountProof as Proof
 open import Conformance.FullAccountLayouts
 import Conformance.FullAccountGrant as Grant
 
--- An old epoch makes the actual live-record guard reject, even if it reaches
--- an earlier rejection (for example because the record is already revoked).
+-- If the record's epoch is n and the ledger's device_epoch is n + 1,
+-- the guard rejects. It may fail an earlier check, such as revocation.
 old-epoch-grant-rejected : ∀ P s g n →
   grantEpoch g ≡ nat n → lookupCell "device_epoch" (ledger s) ≡ just (nat (suc n)) →
   ∃ λ e → Grant.validateGrantRecord P g s ≡ rejected e
 old-epoch-grant-rejected = Proof.old-epoch-grant-rejected
 
--- Likewise for an old generation; a revoked or old-epoch record can fail first.
+-- If the record's generation is n and the ledger's grant_generation is n + 1,
+-- the guard rejects. It may stop at an earlier check.
 old-generation-grant-rejected : ∀ P s g n →
   grantGeneration g ≡ nat n → lookupCell "grant_generation" (ledger s) ≡ just (nat (suc n)) →
   ∃ λ e → Grant.validateGrantRecord P g s ≡ rejected e
 old-generation-grant-rejected = Proof.old-generation-grant-rejected
 
--- transaction returns the original state on rejection by construction.
+-- On dispatch rejection, Account.step reports the same error and returns the
+-- original state without an effect list.
 rejection-is-atomic : ∀ P ctx call before e →
   Model.dispatch P ctx call before ≡ rejected e →
   Account.step P ctx call before ≡ (Account.reverted e , before)

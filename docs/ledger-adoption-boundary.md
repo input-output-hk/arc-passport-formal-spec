@@ -17,7 +17,7 @@ checkpoint-free: no within-call authority-only prefix survived; complete calls
 did survive failures of other segments. See [the measured scope](#partition-and-application-diagnostics)
 and [the exact platform blocker](#current-platform-and-full-validation-blocker).
 
-Read [Account](../src/Passport/Account.agda),
+Read [Account](../src/Passport/Account.lagda.md),
 [TransactionSafetyProperties](../src/Passport/TransactionSafetyProperties.agda)
 and [TransactionSafety](../src/Passport/TransactionSafety.agda) for the existing
 specification and claim. The [proof](../src/Passport/TransactionSafetyProof.agda)
@@ -57,10 +57,11 @@ references are at base `b87ccbeb556ace4b28265f49f0310c384f287451`.
 | E6 | `contract/TOOLCHAIN-0.35.md` and `contract/infra/docker-compose.yml` identify the later localnet: node **2.1.0-rc.4**, indexer **4.4.0-rc.6-b5e6c809**, proof-server **9.0.0-rc.8**, with image digests and limited coinless execution evidence. That report expressly does not rerun the full grants/custody/recovery suites. It does not upgrade E5's attribution. |
 | E7 | Primary upstream ledger revision [`67f9f97246339539af0091c4d8c6bc5ab236a191`](https://github.com/midnightntwrk/midnight-ledger/tree/67f9f97246339539af0091c4d8c6bc5ab236a191), tag `ledger-9.1.0.0-rc.5`: `ledger-wasm/package.json` declares version `1.0.0-rc.5`; `ledger/src/construct.rs` partitions at checkpoints; `ledger/src/semantics.rs` applies guaranteed state then independently commits successful fallible segments; `ledger-wasm/src/tx.rs` exposes the result. [Fetched excerpts and response hashes](../conformance/ledger-primary-source-evidence.json) fix the source inspection. This is version-corresponding source, **not a demonstrated build provenance for E2's binary**. |
 
-The npm metadata supplies no `gitHead`. E7 names `@midnight/ledger-v9`, whereas
-E2 installs `@midnightntwrk/ledger-v9`; no reproducible source-to-WASM match is
-established. Binary observations refer to the hashed E2 installation. Source
-inspection, API documentation and sampled WASM behavior do not prove refinement.
+The npm metadata supplies no `gitHead`. E7 names `@midnight/ledger-v9`; E2
+installs `@midnightntwrk/ledger-v9`. The audit did not establish a reproducible
+build from the E7 source to the WASM binary observed in the hashed E2 installation.
+Source inspection, API documentation and sampled WASM behavior do not prove
+refinement.
 
 ## The execution unit to adopt
 
@@ -202,7 +203,7 @@ so a future implementation has a precise target.
 | Actual call identity/ABI and existence of its proof-bound private values | `RuntimeCall` with the actual `RawCall`; known runtime entrypoint membership; not the constructor | A1/A2. Public bytes may hide inputs; the bridge needs a sound existential correspondence, not observer-chosen openings. |
 | Applied context, including authenticated caller/time and witnessed qualified coin | `executionContext address environment` with that environment's `time`, `callerValue`, `witnessedCoin` | A2/A4/A5, and compatibility of all time predicates with one source time. |
 | Decoded predecessor, full source execution and fully installed successor/effects | `dispatch P ctx rawCall s ≡ accepted answer t effects`, hence `Account.Transition P ctx rawCall s (Account.committed answer effects) t` | A2/A3/A5 must derive this from proof/replay/commitment semantics. Taking this equation as an unexplained platform axiom would be the missing bridge, not a new proof. |
-| All earlier complete calls in application order, with every account mutation covered | `Runs.History s`; the current transition becomes `AccountOccurrence.CommittedOccurrence s t` with exact environment/call/answer/effects | Root plus source transitions supports the existing lifecycle construction. Partial state-changing fragments block this history; ledger failures can simply be omitted only when account state truly did not change. A ledger-level failure is not automatically a source `reverted Error`. |
+| All earlier complete calls in application order, with every account mutation covered | `Runs.History s`; the current transition becomes `AccountOccurrence.CommittedOccurrence s t` with its exact environment, call, answer and effects | The existing lifecycle construction starts from deployment and follows source transitions. It cannot represent a partial state-changing fragment. Omit a ledger failure only if account state stayed unchanged; ledger failure alone does not establish a source `reverted Error`. |
 | This actual call resolves to a withdrawal; independently justified intended policy/spent openings | `WithdrawalCall event`, `HistoryAgreement h`, `IntendedOpening h event policy`, `ScopeAgreement h event policy`, `SpendAgreement h event policy` | These are the existing theorem's premises, not A1–A6 conclusions. Platform correctness cannot supply intended policy or collision/separation facts. |
 
 Once those particular inputs are established, the existing application is exactly
@@ -223,7 +224,7 @@ outside the existing conclusion.
 
 ### Why the earlier admission layer is not this bridge
 
-[`Contract.Transaction`](../src/Midnight/ContractDSL/Contract.agda) carries an
+[`Contract.Transaction`](../src/Midnight/ContractDSL/Contract.lagda.md) carries an
 `eval` certificate for a **different** `Program` language and a build view.
 `Contract.admit` checks the target and atomically replays that language's journal
 at `Submission.now`. [`AdmissionProperties.accepted-execution`](../src/Midnight/ContractDSL/AdmissionProperties.agda)
@@ -241,9 +242,9 @@ categorical protocol's reachability theorem can be imported as a proof of A2–A
 
 ## Executed evidence and precise limits
 
-The [VM-only replay check](../conformance/ledger-adoption-evidence.json) exercised
-constructor and deposit transcripts, including stale-read rejection. It did not
-run `wellFormed`, `LedgerState.apply`, proofs or a node.
+The [VM-only replay check](../conformance/ledger-adoption-evidence.json) replayed
+constructor and deposit transcripts and observed stale-read rejection. It ran
+without `wellFormed`, `LedgerState.apply`, proofs or a node.
 
 ### Partition and application diagnostics
 
@@ -399,8 +400,8 @@ The [platform probe](../conformance/harness/ledger-platform-probe.mjs) and
 [command evidence](../conformance/ledger-platform-evidence.json) record an
 isolated `--dev` authority node on port 19945 using a cached E6 image:
 `system_version = 2.1.0-1b2b31c7`, runtime spec 2001000/transaction 4.
-The best head reached block 2 while the finalized head was still genesis.
-This shows local node startup, not Passport submission or finality.
+The best head reached block 2 while the finalized head was still genesis. The
+run did not submit a Passport transaction or observe finality.
 
 Two independent proof paths were attempted:
 
@@ -419,11 +420,11 @@ probe returned HTTP 403, “Approval required”, suggesting `sbx policy approva
 The user explicitly chose **Keep access blocked**. No further fetch, approval
 bypass or policy change is part of this investigation.
 
-Full validation is **BLOCKED at trusted proving material/key generation**.
-A version-compatible, approved source of proving material is needed to produce
-Passport keys and real contract/native proofs. Authenticated deployment and a
-fee-balanced/funded transaction remain unestablished; a `VerifiedTransaction`
-with three checks disabled cannot supply them.
+Full validation is blocked until an approved, version-compatible source of
+trusted proving material is available to generate Passport keys and real
+contract and native proofs. The `VerifiedTransaction` produced with three
+checks disabled does not establish authenticated deployment or a funded,
+fee-balanced transaction.
 
 ### Reproduction and remaining obligations
 
@@ -436,15 +437,15 @@ node --import /Users/andre/IOHK/arc-passport/.worktrees/formal-correspondence-ma
 ```
 
 `FULL_IMPL_DIR` selects the pinned implementation. `--diagnostic-apply`
-acknowledges the disabled-check boundary. The evidence records
-source/tool/artifact and runner/helper hashes and complete outcomes.
+acknowledges that three validation checks are disabled. The evidence records
+hashes of the source, tools, artifacts, runner and helpers, plus all outcomes.
 
 The platform probe used `--isolated-stack
---output=conformance/ledger-platform-evidence.json`. **Do not rerun it while
-access is blocked:** it starts the prover and attempts those downloads. Use
-the captured evidence until access is explicitly reopened.
+--output=conformance/ledger-platform-evidence.json`. Use the captured evidence
+until access is explicitly reopened. Rerunning the probe starts the prover
+and attempts the blocked downloads.
 
-Full adoption still requires independent justification or explicit approval
-of A1–A6, a complete-call projection covering every intervening account
-mutation, and the existing cryptographic/opening premises. The diagnostics
-discharge none of those obligations.
+The diagnostics leave the full adoption requirements open: independently
+justify or explicitly approve A1–A6, establish a complete-call projection that
+covers every intervening account mutation, and satisfy the existing
+cryptographic and opening premises.

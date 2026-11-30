@@ -20,12 +20,13 @@ module Conformance.FullAccountSignatureBinding (P : Primitives) where
 
 open import Conformance.FullAccountBody P
 open import Conformance.FullAccountCrypto P
+open import Conformance.FullAccountGrant P using (GrantAuth; authorisation; grantChallengeAtoms; grantCoin)
 open import Conformance.FullAccountLayouts
 open import Data.Bool.Base using (Bool; true; _∨_; if_then_else_)
 open import Data.List.Base using (List; []; _∷_; drop; take)
 open import Data.Maybe.Base using (Maybe; just; nothing; is-just)
 open import Data.Nat.Base using (ℕ; _≡ᵇ_; _≤ᵇ_; _<ᵇ_; _%_)
-open import Data.Product.Base using (_,_)
+open import Data.Product.Base using (_×_; _,_)
 open import Data.String.Base using (String)
 open import Level using (0ℓ)
 import Midnight.ContractDSL.SymbolicSigning as Signing
@@ -158,6 +159,12 @@ schemeInput p256 a = p256WebAuthn (authenticator a) (at 1 (policy a))
 authorisedRequest : Curve → Bool → Operation → Value → Auth → List Atom → ℕ → Request
 authorisedRequest c grant op addr a args nonce =
   operationRequest (operationChallenge grant op addr args nonce) (schemeInput c a)
+
+grantRequest : Curve → Operation → Context → GrantAuth → List Value → Value → Value → Key × Request
+grantRequest c op ctx ga xs id g =
+  authorisingKey c a , authorisedRequest c true op (self ctx) a
+    (grantChallengeAtoms op xs (grantCoin op ctx) ga id g) (number (grantNonce g))
+  where a = authorisation ga
 
 -- submit's request from its address, recovery key read, argument vector,
 -- post-recovery epoch and authorisation nonce.

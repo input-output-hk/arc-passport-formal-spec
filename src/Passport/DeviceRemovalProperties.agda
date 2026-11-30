@@ -8,9 +8,9 @@ open import Conformance.FullAccountTypes using (Primitives; Value)
 -- Proofs: DeviceRemovalProof; source: FullAccountBody.body removeDevice and
 -- FullAccount.AccountSemantics.callerEntryAfter / deviceCall.
 -- No digest injectivity, signature security, or absence conclusion is assumed.
--- Later rolling, activation, raw add_device enrolment, or recovery installation
--- of this entry invalidate noIntroduction. Other openings of the same key may
--- remain live; the caller's current opening is consumed by authorisation first.
+-- The entry stays absent if no later operation introduces the same literal value.
+-- Other openings of the same key can remain live. Authorisation consumes the
+-- caller's current opening before running the removal body.
 -- This is neither a permanent-key ban nor ledger adoption.
 module Passport.DeviceRemovalProperties (P : Primitives) (address : Value) where
 
@@ -28,22 +28,21 @@ open import Relation.Binary.PropositionalEquality using (_≡_)
 
 module Proof = Implementation P address
 
--- Successful execution supplies target membership, inequality from the rolled
--- caller, count > 1, exact removal and decrement, and strict count decrease.
+-- In the post-authorisation state, the body checks that the target is present and
+-- differs from the rolled caller entry. It also checks that the stored count is > 1.
+-- The stored count drops by one from the original state. This is not a set-size claim.
 removal-evidence : ∀ {c s t} → Runs.History s →
   (event : CommittedOccurrence s t) → Resolved event (Runtime.device c removeDevice) → Removal c event
 removal-evidence = Proof.removal-evidence
 
--- Even if the final entry is byte-for-byte equal to the removed one, membership
--- requires an actual introducing occurrence, not just endpoint equality.
+-- If the entry appears again, a committed operation in the intervening trace
+-- installed that literal value. The operation may have used a different key.
 removed-device-origin : ∀ {c s removed later} → Runs.History s →
   (event : CommittedOccurrence s removed) → Resolved event (Runtime.device c removeDevice) →
   (trace : Runs.Trace removed later) → member (removedEntry event) (fields (cell "devices" later)) ≡ true →
   IntroducedIn (removedEntry event) trace
 removed-device-origin = Proof.removed-device-origin
 
--- The trace may contain accepted calls and reverted attempts. NoIntroduction
--- is entry-specific: key reuse and collisions count if they recreate its value.
 removed-device-absent : ∀ {c s removed later} → Runs.History s →
   (event : CommittedOccurrence s removed) → Resolved event (Runtime.device c removeDevice) →
   (trace : Runs.Trace removed later) → (IntroducedIn (removedEntry event) trace → ⊥) →

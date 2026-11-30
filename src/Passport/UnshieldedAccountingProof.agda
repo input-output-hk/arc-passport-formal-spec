@@ -18,12 +18,10 @@ import Conformance.FullAccount as Model
 import Conformance.FullAccountDeviceSecurityProof P as Device
 import Conformance.FullAccountGrantSecurityProof P as Grant
 import Conformance.FullAccountSignatureBindingProof P as Binding
-open import Data.Bool.Base using (Bool; true; false; if_then_else_; not; _∧_)
+open import Data.Bool.Base using (Bool; true; false; if_then_else_)
+open import Data.Bool.Properties using (∧-conicalˡ; ∧-conicalʳ)
 open import Data.Empty using (⊥; ⊥-elim)
-open import Data.List.Base using (List; []; _∷_; _++_; take; drop; length)
-open import Data.Bool.ListAction using (all)
-open import Data.List.Membership.Propositional using (_∈_; _∉_)
-import Data.List.Membership.DecPropositional as Membership
+open import Data.List.Base using (List; []; _∷_; _++_)
 open import Data.List.Properties using (++-identityʳ; ++-assoc)
 open import Data.Maybe.Base using (nothing; just)
 open import Data.Maybe.Properties using (just-injective)
@@ -31,17 +29,15 @@ open import Data.Nat.Base hiding (equal)
 open import Data.Nat.Properties using (+-identityʳ; +-assoc; +-comm; +-cancelˡ-≡; m∸n+n≡m; ≤ᵇ⇒≤)
 open import Data.Product.Base using (Σ; _×_; _,_; proj₁; proj₂)
 open import Data.Unit.Base using (⊤; tt)
-import Data.String as String
 open import Relation.Binary.Construct.Closure.ReflexiveTransitive using (ε; _◅_)
 open import Relation.Binary.PropositionalEquality
-open import Relation.Nullary using (Dec; does; yes; no)
-open import Relation.Nullary.Decidable using (toWitnessFalse)
 import Midnight.ContractDSL.Lifecycle as Generic
 import Passport.Account as Account
+import Passport.AccountDispatchProof P as Dispatch
 open import Passport.AccountLifecycle P hiding (run)
 
 open Model.AccountSemantics P using (Entrypoint; construct; activation; device; grant; depositPublic;
-  depositPrivate; submitRecovery; finaliseRecovery; execute; checked; schema; deviceCall; callerEntryAfter)
+  depositPrivate; submitRecovery; finaliseRecovery; execute; checked; schema; deviceCall; callerEntryAfter; parseGrantAuth; grantArguments; deviceArguments; deviceAuth; resolve)
 
 record Tracks {A : Set} (a : Action) (m : M A) : Set where
   field accounted : ∀ {s x t es} → m s ≡ accepted x t es → Accounting a s es t
@@ -172,7 +168,7 @@ caller-after-quiet c revokeAllGrants ctx a cached = Q.ret cached
 caller-after-quiet c publishRecovery ctx a cached = Q.ret cached
 caller-after-quiet c cancelRecovery ctx a cached = Q.ret cached
 
-device-action : ∀ c op xs → operation-action op (take (length (Model.AccountSemantics.operationSchema P op)) xs) ≡ action (device c op) xs
+device-action : ∀ c op xs → operation-action op (deviceArguments op xs) ≡ action (device c op) xs
 device-action c withdrawUnshielded [] = refl
 device-action c withdrawUnshielded (x ∷ []) = refl
 device-action c withdrawUnshielded (x ∷ y ∷ xs) = refl
@@ -198,9 +194,8 @@ device-tracks c op ctx xs = subst (λ a → Tracks a (deviceCall c op ctx xs)) (
     before (Q.authorise-quiet c ctx a h) λ postEntry →
     before (caller-after-quiet c op ctx a postEntry) λ callerEntry → body-tracks op ctx args coin callerEntry)
   where
-  n = length (Model.AccountSemantics.operationSchema P op)
-  args = take n xs
-  a = Model.AccountSemantics.parseAuth P c (drop n xs)
+  args = deviceArguments op xs
+  a = deviceAuth c op xs
 
 append-change : Operation → GrantAuth → Value → M _
 append-change withdrawShielded ga result = if flag (at 0 result) then inboxAppend (changeEntry ga) else return tt
@@ -231,7 +226,7 @@ grant-program c op ctx ga xs = do
     encryption ← read "enc_key"
     assert (equal (encryptionKey ga) encryption) "stale encryption key") else return tt)
   h ← challenge c true (operationName op) ctx (authorisation ga)
-    (b32 id ∷ u64 (grantIssuedAt g) ∷ grantChallengeArgs op xs coin ga) (number (grantNonce g))
+    (grantChallengeAtoms op xs coin ga id g) (number (grantNonce g))
   settle c ga id g h spent
   result ← body op ctx xs coin none
   append-change op ga result
@@ -260,7 +255,7 @@ grant-program-tracks c op ctx ga xs = before (Q.branch (shielded op) (Q.held-rea
           Q.bind (Q.observed "enc_key") λ encryption → Q.guard (equal (encryptionKey ga) encryption) "stale encryption key")
         (Q.ret tt)) λ _ →
       before (Q.challenge-quiet c true (operationName op) ctx (authorisation ga)
-        (b32 id ∷ u64 (grantIssuedAt g) ∷ grantChallengeArgs op xs coin ga) (number (grantNonce g))) λ h →
+        (grantChallengeAtoms op xs coin ga id g) (number (grantNonce g))) λ h →
       before (Q.settle-quiet c ga id g h spent) λ _ →
       after (body-tracks op ctx xs coin none) λ result → Q.bind (append-change-quiet op ga result) λ _ → Q.ret result
 
@@ -268,7 +263,7 @@ grant-tracks : ∀ c op ctx ga xs → Tracks (operation-action op xs) (grantCall
 grant-tracks c op ctx ga xs = subst (Tracks (operation-action op xs)) (grant-program-equal c op ctx ga xs)
   (grant-program-tracks c op ctx ga xs)
 
-grant-action : ∀ c op xs → operation-action op (take 3 xs) ≡ action (grant c op) xs
+grant-action : ∀ c op xs → operation-action op (grantArguments xs) ≡ action (grant c op) xs
 grant-action c withdrawUnshielded [] = refl
 grant-action c withdrawUnshielded (x ∷ []) = refl
 grant-action c withdrawUnshielded (x ∷ y ∷ xs) = refl
@@ -285,20 +280,8 @@ grant-action c publishRecovery xs = refl
 grant-action c cancelRecovery xs = refl
 
 execute-grant : ∀ c op ctx xs → Tracks (action (grant c op) xs) (execute (grant c op) ctx xs)
-execute-grant c withdrawUnshielded ctx xs = subst (λ a → Tracks a (execute (grant c withdrawUnshielded) ctx xs))
-  (grant-action c withdrawUnshielded xs)
-  (grant-tracks c withdrawUnshielded ctx (Model.AccountSemantics.parseGrant P c (drop 3 xs) none none) (take 3 xs))
-execute-grant c withdrawShielded ctx xs = grant-tracks c withdrawShielded ctx _ (take 3 xs)
-execute-grant c withdrawToContract ctx xs = grant-tracks c withdrawToContract ctx _ (take 3 xs)
-execute-grant c appendInbox ctx xs = grant-tracks c appendInbox ctx _ (take 3 xs)
-execute-grant c rotateEncKey ctx xs = grant-tracks c rotateEncKey ctx _ (take 3 xs)
-execute-grant c addDevice ctx xs = grant-tracks c addDevice ctx _ (take 3 xs)
-execute-grant c removeDevice ctx xs = grant-tracks c removeDevice ctx _ (take 3 xs)
-execute-grant c issueGrant ctx xs = grant-tracks c issueGrant ctx _ (take 3 xs)
-execute-grant c revokeGrant ctx xs = grant-tracks c revokeGrant ctx _ (take 3 xs)
-execute-grant c revokeAllGrants ctx xs = grant-tracks c revokeAllGrants ctx _ (take 3 xs)
-execute-grant c publishRecovery ctx xs = grant-tracks c publishRecovery ctx _ (take 3 xs)
-execute-grant c cancelRecovery ctx xs = grant-tracks c cancelRecovery ctx _ (take 3 xs)
+execute-grant c op ctx xs = subst (λ a → Tracks a (execute (grant c op) ctx xs)) (grant-action c op xs)
+  (grant-tracks c op ctx (parseGrantAuth c op xs) (grantArguments xs))
 
 execute-tracks : ∀ e ctx xs → e ≢ construct → Tracks (action e xs) (execute e ctx xs)
 execute-tracks construct ctx xs notConstructor = ⊥-elim (notConstructor refl)
@@ -406,95 +389,23 @@ conserved-accounting {a} {s} {es} {t} accounted =
       (trans (insert-balance-other color c (balance c s ∸ n) (fields (balanceMap s)) same)
         (balance-fields color (balanceMap s))))
 
-then-branch : ∀ b {A : Set} {err x y t es} →
-  (if b then x else rejected err) ≡ accepted {A} y t es → x ≡ accepted y t es
-then-branch true execution = execution
-then-branch false ()
-
-else-branch : ∀ b {A : Set} {err x y t es} →
-  (if b then rejected err else x) ≡ accepted {A} y t es → x ≡ accepted y t es
-else-branch false execution = execution
-else-branch true ()
-
-checked-execute : ∀ e ctx xs s {x t es} → e ≢ construct →
-  checked e ctx xs s ≡ accepted x t es → execute e ctx xs s ≡ accepted x t es
-checked-execute construct ctx xs s impossible _ = ⊥-elim (impossible refl)
-checked-execute (activation c) ctx xs s _ execution = then-branch (Model.validState s)
-  (then-branch (Model.validContext ctx) (then-branch (Model.validArguments (schema (activation c)) xs) execution))
-checked-execute (device c op) ctx xs s _ execution = then-branch (Model.validState s)
-  (else-branch (Model.AccountSemantics.needsCoin P (device c op) ∧ not (Model.valid Model.qualifiedCoinT (heldCoin ctx)))
-    (then-branch (Model.validContext ctx) (then-branch (Model.validArguments (schema (device c op)) xs) execution)))
-checked-execute (grant c op) ctx xs s _ execution = then-branch (Model.validState s)
-  (else-branch (Model.AccountSemantics.needsCoin P (grant c op) ∧ not (Model.valid Model.qualifiedCoinT (heldCoin ctx)))
-    (then-branch (Model.validContext ctx) (then-branch (Model.validArguments (schema (grant c op)) xs) execution)))
-checked-execute depositPublic ctx xs s _ execution = then-branch (Model.validState s)
-  (then-branch (Model.validContext ctx) (then-branch (Model.validArguments (schema depositPublic) xs) execution))
-checked-execute depositPrivate ctx xs s _ execution = then-branch (Model.validState s)
-  (then-branch (Model.validContext ctx) (then-branch (Model.validArguments (schema depositPrivate) xs) execution))
-checked-execute submitRecovery ctx xs s _ execution = then-branch (Model.validState s)
-  (then-branch (Model.validContext ctx) (then-branch (Model.validArguments (schema submitRecovery) xs) execution))
-checked-execute finaliseRecovery ctx xs s _ execution = then-branch (Model.validState s)
-  (then-branch (Model.validContext ctx) (then-branch (Model.validArguments (schema finaliseRecovery) xs) execution))
-
 checked-accounting : ∀ e ctx xs s {x t es} → e ≢ construct →
   checked e ctx xs s ≡ accepted x t es → Accounting (action e xs) s es t
 checked-accounting e ctx xs s notConstructor execution =
-  accounted (execute-tracks e ctx xs notConstructor) (checked-execute e ctx xs s notConstructor execution)
+  accounted (execute-tracks e ctx xs notConstructor) (Dispatch.checked-execute e ctx xs s execution)
 
-isConstructor : Entrypoint → Bool
-isConstructor construct = true
-isConstructor _ = false
-
-∧-true : ∀ a {b} → a ∧ b ≡ true → a ≡ true × b ≡ true
-∧-true true same = refl , same
-∧-true false ()
-
-lookup-all : ∀ (p : Entrypoint → Bool) n entries {e} → all (λ entry → p (proj₂ entry)) entries ≡ true →
-  Model.AccountSemantics.lookupEntrypoint P n entries ≡ just e → p e ≡ true
-lookup-all p n [] _ ()
-lookup-all p n ((k , e′) ∷ entries) {e} holds found = choose (stringEqual n k) found
-  where
-  choose : ∀ b → (if b then just e′ else Model.AccountSemantics.lookupEntrypoint P n entries) ≡ just e → p e ≡ true
-  choose true same = subst (λ x → p x ≡ true) (just-injective same) (proj₁ (∧-true (p e′) holds))
-  choose false rest = lookup-all p n entries (proj₂ (∧-true (p e′) holds)) rest
-
-resolved-constructor : ∀ n → Model.AccountSemantics.lookupEntrypoint P n (Model.AccountSemantics.entrypoints P) ≡ just construct →
-  n ≡ "constructor"
-resolved-constructor n found = choose (n String.≟ "constructor") found
-  where
-  runtime-entries : all (λ entry → not (isConstructor (proj₂ entry))) (Model.AccountSemantics.runtimeEntrypoints P) ≡ true
-  runtime-entries = refl
-  false≢true : false ≢ true
-  false≢true ()
-  choose : (d : Dec (n ≡ "constructor")) →
-    (if does d then just construct else Model.AccountSemantics.lookupEntrypoint P n (Model.AccountSemantics.runtimeEntrypoints P))
-      ≡ just construct → n ≡ "constructor"
-  choose (yes same) _ = same
-  choose (no _) rest = ⊥-elim (false≢true
-    (lookup-all (λ e → not (isConstructor e)) n (Model.AccountSemantics.runtimeEntrypoints P) runtime-entries rest))
-
-constructor-not-runtime : "constructor" ∉ Model.runtimeNames P
-constructor-not-runtime = toWitnessFalse {a? = Membership._∈?_ String._≟_ "constructor" (Model.runtimeNames P)} _
-
-runtime-not-constructor : ∀ (call : RuntimeCall) {e} →
-  Model.AccountSemantics.lookupEntrypoint P (name (RuntimeCall.request call)) (Model.AccountSemantics.entrypoints P) ≡ just e →
-  e ≢ construct
-runtime-not-constructor call found refl = constructor-not-runtime
-  (subst (_∈ Model.runtimeNames P) (resolved-constructor (name (RuntimeCall.request call)) found) (RuntimeCall.runtime call))
+private
+  not-constructor : ∀ {e} → Model.AccountSemantics.RuntimeEntrypoint P e → e ≢ construct
+  not-constructor () refl
 
 dispatch-accounting : ∀ ctx (call : RuntimeCall) {s x t es} →
   Model.dispatch P ctx (RuntimeCall.request call) s ≡ accepted x t es →
   Accounting (dispatchedAction (RuntimeCall.request call)) s es t
 dispatch-accounting ctx call {s} execution
-  with Model.AccountSemantics.lookupEntrypoint P (name (RuntimeCall.request call)) (Model.AccountSemantics.entrypoints P) in resolved
+  with resolve (RuntimeCall.request call) in resolved
 dispatch-accounting ctx call () | nothing
 dispatch-accounting ctx call {s} execution | just e =
-  checked-accounting e ctx (arguments (RuntimeCall.request call)) s (runtime-not-constructor call resolved) execution
-
-transaction-committed : ∀ s result {x es t} →
-  Account.transaction s result ≡ (Account.committed x es , t) → result ≡ accepted x t es
-transaction-committed s (rejected _) ()
-transaction-committed s (accepted _ _ _) refl = refl
+  checked-accounting e ctx (arguments (RuntimeCall.request call)) s (not-constructor (Dispatch.runtime-entrypoint call resolved)) execution
 
 refused-preserves : ∀ ctx call s {error t} →
   Account.Transition P ctx call s (Account.reverted error) t → t ≡ s
@@ -506,7 +417,7 @@ transition-conserved : ∀ ctx (call : RuntimeCall) {s observation t} →
   Account.Transition P ctx (RuntimeCall.request call) s observation t →
   Conserved s (Histories.observationTransfers zero32 observation) t
 transition-conserved ctx call {s} {Account.committed x es} (Account.transition execution) =
-  conserved-accounting (dispatch-accounting ctx call (transaction-committed s _ execution))
+  conserved-accounting (dispatch-accounting ctx call (Dispatch.transaction-committed s _ execution))
 transition-conserved ctx call {s} {Account.reverted error} tr color =
   cong (λ t → balance color t + 0) (refused-preserves ctx (RuntimeCall.request call) s tr)
 
@@ -586,12 +497,12 @@ valid-natural-bound bits (some _) ()
 deposit-amount-bound : ∀ xs → Model.validArguments (schema depositPublic) xs ≡ true →
   (number (get 1 xs) <ᵇ 2 ^ 128) ≡ true
 deposit-amount-bound [] ()
-deposit-amount-bound (c ∷ []) valid = impossible (proj₂ (∧-true (Model.valid Model.b32T c) valid))
+deposit-amount-bound (c ∷ []) valid = impossible (∧-conicalʳ (Model.valid Model.b32T c) false valid)
   where
   impossible : false ≡ true → (number (get 1 (c ∷ [])) <ᵇ 2 ^ 128) ≡ true
   impossible ()
 deposit-amount-bound (c ∷ a ∷ xs) valid = valid-natural-bound 128 a
-  (proj₁ (∧-true (Model.valid Model.u128T a) (proj₂ (∧-true (Model.valid Model.b32T c) valid))))
+  (∧-conicalˡ (Model.valid Model.u128T a) _ (∧-conicalʳ (Model.valid Model.b32T c) _ valid))
 
 checked-arguments : ∀ e ctx xs s {x t es} → checked e ctx xs s ≡ accepted x t es →
   Model.validArguments (schema e) xs ≡ true
@@ -627,7 +538,7 @@ deposit-bounded ctx xs s execution = subst (λ n → (n <ᵇ 2 ^ 128) ≡ true)
   (sym (credited-balance (checked-accounting depositPublic ctx xs s (λ ()) execution)))
   (deposit-sum-bound ctx xs {s = s}
     (deposit-amount-bound xs (checked-arguments depositPublic ctx xs s execution))
-    (checked-execute depositPublic ctx xs s (λ ()) execution))
+    (Dispatch.checked-execute depositPublic ctx xs s execution))
 
 accepted-deposit : ∀ ctx xs s {x t es} → checked depositPublic ctx xs s ≡ accepted x t es →
   balance (get 0 xs) t ≡ balance (get 0 xs) s + number (get 1 xs) ×

@@ -1,22 +1,11 @@
+# Joint histories of calls and signing
+
+`required before environment call` lists the tokens needed for an attempted
+call. A signed request may bind a nonce or key from the contract state.
+
+```agda
 {-# OPTIONS --safe --without-K #-}
 
--- Deployment-rooted Lifecycle histories interleaved with symbolic signing events
--- (Midnight.ContractDSL.SymbolicSigning). Joint state pairs contract state with
--- signing knowledge; each step is an actual signing Transition or an actual
--- Invoke, and leaves the other component unchanged. Events interleave in any
--- order, without clock or fairness constraints. Deployment is not a step.
---
--- `required before environment call` lists the signature tokens that must
--- already be available to construct that attempted call from contract state
--- `before` (signed requests may bind nonces or keys stored there). It is an
--- interpretation boundary, not an acceptance or authorization predicate: each
--- instance must justify it, and a call carrying invalid signatures may require
--- no token at all. Nothing here extracts tokens from concrete signature bytes
--- or proves that accepted calls are authorized. Invocation consults neither
--- live contract authority nor the outcome, so refused attempts remain steps,
--- and using a token never consumes it.
--- Statements: Midnight.ContractDSL.AdversarialLifecycleProperties.
--- Scope: docs/conformance-testing-plan.md#symbolic-signing-and-adversarial-histories.
 module Midnight.ContractDSL.AdversarialLifecycle where
 
 open import Data.List.Base using (List)
@@ -37,7 +26,16 @@ module Joint {ℓ} (L : Lifecycle ℓ) (identity : Lifecycle.Identity L)
 
   JointState : Set ℓ
   JointState = State × Signatures.State
+```
 
+## Interleaving calls and signing
+
+Steps interleave without clock or fairness constraints. Each required token
+must already be available and is not consumed. The instance justifies its
+list: availability neither parses bytes nor proves authorization. A call
+with invalid signatures may require no tokens and still be refused by `Invoke`.
+
+```agda
   data Step : JointState → JointState → Set ℓ where
     signing : ∀ {contract before after} →
       Signatures.Transition before after →
@@ -49,8 +47,15 @@ module Joint {ℓ} (L : Lifecycle ℓ) (identity : Lifecycle.Identity L)
 
   Trace : JointState → JointState → Set ℓ
   Trace = Star Step
+```
 
-  -- Rooted in an original contract deployment and the empty signing state.
+## Roots and projections
+
+The deployment witness and empty signing state root the history; deployment
+is not a step. Each projection keeps its component's steps in order, and the
+contract projection also keeps the deployment witness.
+
+```agda
   record History (final : JointState) : Set ℓ where
     constructor rooted
     field deploymentEnvironment : DeploymentEnvironment
@@ -64,9 +69,6 @@ module Joint {ℓ} (L : Lifecycle ℓ) (identity : Lifecycle.Identity L)
   extend h trace = let open History h in
     rooted deploymentEnvironment deployment deploymentOutcome initial initialized (execution ◅◅ trace)
 
-  -- Projections keep one component's steps, unchanged and in order, and drop
-  -- the other's. Joint steps therefore cannot alter account semantics or
-  -- introduce signing knowledge without a signing Transition.
   contractTrace : ∀ {s t} → Trace s t → Contract.Trace (proj₁ s) (proj₁ t)
   contractTrace ε = ε
   contractTrace (signing _ ◅ rest) = contractTrace rest
@@ -78,7 +80,6 @@ module Joint {ℓ} (L : Lifecycle ℓ) (identity : Lifecycle.Identity L)
   signingTrace (signing x ◅ rest) = x ◅ signingTrace rest
   signingTrace (invocation _ _ _ _ _ ◅ rest) = signingTrace rest
 
-  -- The account history keeps the joint history's own deployment witness.
   contractHistory : ∀ {final} → History final → Contract.History (proj₁ final)
   contractHistory h = let open History h in
     Contract.rooted deploymentEnvironment deployment deploymentOutcome initial initialized
@@ -87,3 +88,10 @@ module Joint {ℓ} (L : Lifecycle ℓ) (identity : Lifecycle.Identity L)
   signingHistory : ∀ {final} → History final →
     Signatures.Trace Signatures.initial (proj₂ final)
   signingHistory h = signingTrace (History.execution h)
+```
+
+[`required-provenance`](https://github.com/input-output-hk/arc-passport-formal-spec/blob/main/src/Midnight/ContractDSL/AdversarialLifecycleProperties.agda#L52)
+shows that each required token available at the end of a rooted history has a
+currently attacker-controlled key or was honestly issued in the signing trace.
+
+Continue with [channels and machines in the architecture](https://github.com/input-output-hk/arc-passport-formal-spec/blob/main/src/Midnight/Passport/Semantics.lagda.md#channels-and-machines).

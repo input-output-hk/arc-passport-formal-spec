@@ -34,6 +34,12 @@ replay-received-as-rejection = refl
 forged-replay-adoption-refused : E.receive paid (C.adopted F.payment) ≡ nothing
 forged-replay-adoption-refused = refl
 
+opaque
+  unfolding Ch._⊗₀_ Ch.destruct-⊗ Ch.⊗-right-intro Ch.⊗-sym
+
+  forged-replay-not-a-step : ∀ {next} → M.Step paid (M.chainInput (C.adopted F.payment)) nothing next → ⊥
+  forged-replay-not-a-step (M.chain ())
+
 forged-rejection-refused : E.receive F.initial (C.rejected F.payment) ≡ nothing
 forged-rejection-refused = refl
 
@@ -56,12 +62,12 @@ payment-effects = refl
 
 -- The actual machine trace includes adoption, a qualified query, and replay rejection.
 payment-trace : Machine.Trace M.accountCustody F.initial paid
-payment-trace = Machine.[] Machine.∷ʳ⟨ _ , _ , M.adopt refl ⟩
+payment-trace = Machine.[] Machine.∷ʳ⟨ M.chainInput (C.adopted F.payment) , nothing , M.chain payment-received ⟩
 
 queried-and-replayed : Machine.Trace M.accountCustody F.initial paid
 queried-and-replayed =
   (payment-trace Machine.∷ʳ⟨ M.queryInput (0 , 0) , just (M.answerOutput (0 , 0) 5) , M.query ⟩)
-    Machine.∷ʳ⟨ M.chainInput (C.rejected F.payment) , nothing , M.reject refl ⟩
+    Machine.∷ʳ⟨ M.chainInput (C.rejected F.payment) , nothing , M.chain replay-received-as-rejection ⟩
 
 received : Maybe C.Ledger.State → Bool
 received (just _) = true

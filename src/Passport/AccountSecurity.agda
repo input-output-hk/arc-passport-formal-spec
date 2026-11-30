@@ -26,7 +26,7 @@ module Passport.AccountSecurity (P : Primitives) (address : Value)
   (ownership : SignatureBinding.Key P → Ownership) where
 
 open import Data.Bool.Base using (Bool; true; false)
-open import Data.List.Base using (List; []; _∷_; _++_; map; take)
+open import Data.List.Base using (List; []; _∷_; _++_; map)
 open import Data.List.Relation.Unary.All using (All)
 open import Data.Maybe.Base using (Maybe; just; nothing; fromMaybe; maybe′; _>>=_)
 open import Data.Nat.Base using (ℕ; suc; _+_)
@@ -41,7 +41,7 @@ open import Conformance.FullAccountBody P using (Operation; withdrawUnshielded; 
   operationAtoms; operationName)
 open import Conformance.FullAccountCrypto P using (challengeAt; hash; hashTag)
 import Conformance.FullAccountDeviceSecurity as DeviceSecurity
-open import Conformance.FullAccountGrant P using (GrantAuth; authorisation; grantId)
+open import Conformance.FullAccountGrant P using (GrantAuth; authorisation; grantId; grantChallengeAtoms; grantCoin; Withdrawal)
 import Conformance.FullAccountGrantSecurity as GrantSecurity
 import Conformance.FullAccountRecoverySecurity as RecoverySecurity
 open import Conformance.FullAccountLayouts using (module SubmitArguments; grantNonce)
@@ -49,6 +49,7 @@ import Midnight.ContractDSL.AdversarialLifecycle as Adversarial
 import Midnight.ContractDSL.Lifecycle as Generic
 import Midnight.ContractDSL.SymbolicSigning as Signing
 import Passport.Account as Account
+open import Passport.AccountOccurrence P address using (Dispatched)
 open import Passport.AccountLifecycle P
 open import Passport.AccountRecoveryOccurrence P address using
   (Ordinary; ordinaryActivation; ordinaryDevice; ordinaryGrant; ordinaryUnshieldedDeposit;
@@ -58,32 +59,16 @@ module Semantics = Model.AccountSemantics P
 open Semantics using (Entrypoint; construct; activation; device; grant; depositPublic;
   depositPrivate; submitRecovery; finaliseRecovery; execute)
 module Device = DeviceSecurity P
-open Device using (deviceArguments; deviceAuth; deviceCoin; verificationMessage)
+open Device using (deviceCoin; verificationMessage)
+open Semantics using (deviceArguments; deviceAuth; resolve; grantArguments)
 module Grant = GrantSecurity P
 module Recovery = RecoverySecurity P
 module Binding = SignatureBinding P
 module Runs = Generic.Runs lifecycle address
 
-------------------------------------------------------------------------
--- Dispatch: the entrypoint the dispatcher's name table resolves
-
--- The same name-table resolution is used by OutsiderPreservation.resolve and
--- UnshieldedAccounting.dispatchedAction; none introduces a second dispatch policy.
-resolve : RawCall → Maybe Entrypoint
-resolve call = Semantics.lookupEntrypoint (name call) Semantics.entrypoints
-
 -- The answer of a source computation run from state s; refusal gives nothing.
 evaluateFrom : ∀ {A} → M A → State → Maybe A
 evaluateFrom m s = Binding.outcome (m s)
-
--- An accepted call's dispatcher resolution, and the accepted execution of that
--- entrypoint after the dispatcher's argument, context, coin and state validation.
-record Dispatched (e : Entrypoint) (env : Environment) (call : RuntimeCall)
-    (before : State) (answer : Value) (after : State) (effects : List Effect) : Set where
-  constructor dispatched
-  field resolved : resolve (RuntimeCall.request call) ≡ just e
-        executed : execute e (executionContext address env) (arguments (RuntimeCall.request call))
-          before ≡ accepted answer after effects
 
 ------------------------------------------------------------------------
 -- Signed requests a runtime call carries
@@ -110,15 +95,6 @@ deviceRequest : Curve → Operation → Context → List Value → List Atom →
 deviceRequest c op ctx xs atoms nonce =
   Binding.authorisingKey c a , Binding.authorisedRequest c false op (self ctx) a atoms nonce
   where a = deviceAuth c op xs
-
--- The request a grantee signature covers, for grant id and stored record g;
--- ga and ys are grantCall's authorisation and spend arguments.
-grantRequest : Curve → Operation → Context → GrantAuth → List Value → Value → Value →
-  SignedRequest
-grantRequest c op ctx ga ys id g =
-  Binding.authorisingKey c (authorisation ga) ,
-  Binding.authorisedRequest c true op (self ctx) (authorisation ga)
-    (Grant.grantChallengeAtoms op ys (Grant.grantCoin op ctx) ga id g) (number (grantNonce g))
 
 -- recover_submit's request, over the stored recovery key, epoch and nonce.
 -- The current recovery key's authorisation and the successor key's possession
@@ -151,10 +127,10 @@ grantRequests c op ctx ga ys s = fromMaybe [] do
   id ← evaluateFrom (grantId c ctx ga) s
   g ← evaluateFrom (lookup "grants" id) s
   h ← evaluateFrom (challengeAt c true (operationName op) (self ctx) (authorisation ga)
-    (Grant.grantChallengeAtoms op ys (Grant.grantCoin op ctx) ga id g)
+    (grantChallengeAtoms op ys (grantCoin op ctx) ga id g)
     (number (grantNonce g))) s
   just (whenVerified (Binding.verifiedDigest c (authorisation ga) h "invalid grant signature")
-    (grantRequest c op ctx ga ys id g))
+    (Binding.grantRequest c op ctx ga ys id g))
 
 recoveryRequests : Context → List Value → State → List SignedRequest
 recoveryRequests ctx xs s = fromMaybe [] do
@@ -176,7 +152,7 @@ recoveryRequests ctx xs s = fromMaybe [] do
 entrypointRequests : Entrypoint → Context → List Value → State → List SignedRequest
 entrypointRequests (device c op) ctx xs s = deviceRequests c op ctx xs s
 entrypointRequests (grant c op) ctx xs s =
-  grantRequests c op ctx (Semantics.parseGrantAuth c op xs) (take 3 xs) s
+  grantRequests c op ctx (Semantics.parseGrantAuth c op xs) (grantArguments xs) s
 entrypointRequests submitRecovery ctx xs s = recoveryRequests ctx xs s
 entrypointRequests _ _ _ _ = []
 
@@ -227,7 +203,7 @@ calledRequest {c} {op} {ctx} {xs} evidence =
 -- The request an accepted grant call verified: its presented id and stored record.
 grantedRequest : ∀ {c op ctx ga ys s} → Grant.GrantCallEvidence c op ctx ga ys s → SignedRequest
 grantedRequest {c} {op} {ctx} {ga} {ys} evidence =
-  grantRequest c op ctx ga ys (Granted.identifier evidence) (Granted.grantRecord evidence)
+  Binding.grantRequest c op ctx ga ys (Granted.identifier evidence) (Granted.grantRecord evidence)
 
 -- The recovery-key authorisation and successor possession an accepted
 -- submission verified, over its stored recovery key, epoch and nonce.
@@ -258,8 +234,8 @@ module _ (env : Environment) (call : RuntimeCall) where
       Encodes (calledRequest evidence) (Binding.signedDigest checked) →
       AcceptedCall before answer after effects (calledRequest evidence ∷ [])
     grantAuthorised : ∀ c op → Dispatched (grant c op) env call before answer after effects →
-      Grant.Withdrawal op →
-      (final : Grant.GrantFinalState c op ctx (Semantics.parseGrantAuth c op xs) (take 3 xs) before after) →
+      Withdrawal op →
+      (final : Grant.GrantFinalState c op ctx (Semantics.parseGrantAuth c op xs) (grantArguments xs) before after) →
       (checked : Binding.Verified c (authorisation (Semantics.parseGrantAuth c op xs))
         (Granted.challengeValue (Grant.GrantFinalState.callEvidence final))) →
       Encodes (grantedRequest (Grant.GrantFinalState.callEvidence final)) (Binding.signedDigest checked) →

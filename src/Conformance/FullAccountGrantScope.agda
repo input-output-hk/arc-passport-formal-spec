@@ -36,7 +36,7 @@ record IntendedPolicy : Set where
 open IntendedPolicy public
 
 callAsset : Operation → Context → List Value → Value
-callAsset op ctx xs = if shielded op then at 1 (grantCoin op ctx) else get 0 xs
+callAsset op ctx xs = scopeAsset op xs (grantCoin op ctx)
 
 -- Both maximums are encoded as nat, as grantCall does after ABI normalization.
 -- Recipient kind agreement is numeric: policy tags use the source's number.
@@ -107,4 +107,4 @@ record SemanticScope (op : Operation) (ctx : Context) (ga : GrantAuth)
         maximumBound : maxCoinValue ga ≡ coinMaximum p
         callerEnforced : CallerEnforced ctx (callerPolicy p)
         recipientEnforced : RecipientEnforced op xs p
-        shieldedCoinBound : shielded op ≡ true → number (at 2 (grantCoin op ctx)) ≤ coinMaximum p
+        shieldedCoinBound : shielded op ≡ true → number (CoinFields.value (grantCoin op ctx)) ≤ coinMaximum p

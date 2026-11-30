@@ -13,16 +13,16 @@ open import Conformance.FullAccountGrant P
 open import Conformance.FullAccountGrantSecurity P
 open import Conformance.FullAccountLayouts using (grantNonce)
 open import Data.Bool.Base using (false; true)
-open import Data.List.Base using (List; []; _∷_; take)
+open import Data.List.Base using (List; []; _∷_)
 open import Data.List.Membership.Propositional using (_∈_)
-open import Data.Maybe.Base using (Maybe; just)
+open import Data.Maybe.Base using (just)
 open import Data.Nat.Base using (suc)
 open import Data.String.Base using (String)
 import Midnight.ContractDSL.Lifecycle as Generic
 import Passport.Account as Account
 open import Passport.AccountLifecycle P
 open import Passport.GrantEffects P
-open Model.AccountSemantics P using (parseGrantAuth)
+open Model.AccountSemantics P using (parseGrantAuth; grantArguments)
 open import Relation.Binary.PropositionalEquality using (_≡_)
 
 module Semantics = Model.AccountSemantics P
@@ -76,9 +76,6 @@ record Confinement (c : Curve) (op : Operation) (ctx : Context) (ga : GrantAuth)
         otherGrant : ∀ other → equal other E.identifier ≡ false →
           lookupMap other (fields (cell "grants" after)) ≡ lookupMap other (fields (cell "grants" before))
 
-resolve : RuntimeCall → Maybe Semantics.Entrypoint
-resolve call = Semantics.lookupEntrypoint (name (RuntimeCall.request call)) Semantics.entrypoints
-
 stepContext : ∀ {s t} → Runs.Step s t → Context
 stepContext step = executionContext address (Runs.Step.environment step)
 
@@ -87,12 +84,12 @@ stepArguments step = arguments (RuntimeCall.request (Runs.Step.call step))
 
 RuntimeConfinement : ∀ {s t} → Runs.Step s t → Curve → Operation → Set
 RuntimeConfinement {s} {t} step c op = Confinement c op (stepContext step)
-  (parseGrantAuth c op (stepArguments step)) (take 3 (stepArguments step)) s t
+  (parseGrantAuth c op (stepArguments step)) (grantArguments (stepArguments step)) s t
 
 -- Refusals can be to any runtime entrypoint; they commit no intermediate writes.
 -- Successful actions are exactly the three grant-withdrawal classes, all curves.
 data GrantAction (call : RuntimeCall) : Account.Observation → Set where
-  grantWithdrawal : ∀ {v es} c op → Withdrawal op → resolve call ≡ just (Semantics.grant c op) →
+  grantWithdrawal : ∀ {v es} c op → Withdrawal op → Semantics.resolve (RuntimeCall.request call) ≡ just (Semantics.grant c op) →
     GrantAction call (Account.committed v es)
   refused : ∀ e → GrantAction call (Account.reverted e)
 

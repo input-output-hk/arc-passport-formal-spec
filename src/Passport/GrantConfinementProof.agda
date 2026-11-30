@@ -14,20 +14,21 @@ open import Conformance.FullAccountGrant P
 open import Conformance.FullAccountGrantSecurity P
 import Conformance.FullAccountGrantSecurityProof P as Grant
 open import Conformance.FullAccountLayouts
-open import Data.Bool.Base using (Bool; true; false; not; _∧_; if_then_else_)
-open import Data.List.Base using (List; []; _∷_; take)
+open import Data.Bool.Base using (true; false; _∧_; if_then_else_)
+open import Data.List.Base using (List; []; _∷_)
 import Data.List.Relation.Unary.All as All
-open import Data.Maybe.Base using (just; nothing)
+open import Data.Maybe.Base using (just)
 open import Data.Nat.Base using (suc)
 open import Data.Product.Base using (_×_; _,_; proj₁; proj₂)
 open import Relation.Binary.Construct.Closure.ReflexiveTransitive using (ε; _◅_)
 open import Relation.Binary.PropositionalEquality
 import Passport.Account as Account
+import Passport.AccountDispatchProof P as Dispatch
 open import Passport.AccountLifecycle P hiding (run)
 open import Passport.GrantConfinement P address
 open import Passport.GrantEffects P
 import Passport.GrantEffectsProof P as Effects
-open Model.AccountSemantics P using (parseGrantAuth)
+open Model.AccountSemantics P using (parseGrantAuth; grantArguments)
 
 private
   settlement-frame : ∀ k → Protected k → ∀ {ga s id g spent t} → Settlement ga s id g spent t →
@@ -120,46 +121,16 @@ source-confinement c op ctx ga xs w {s} r = record
   module E = GrantCallEvidence M.evidence
 
 private
-  accepted-branch : ∀ b {good : Execution Value} {error v t es} →
-    (if b then good else rejected error) ≡ accepted v t es → good ≡ accepted v t es
-  accepted-branch true ok = ok
-  accepted-branch false ()
-
-  else-branch : ∀ b {good : Execution Value} {error v t es} →
-    (if b then rejected error else good) ≡ accepted v t es → good ≡ accepted v t es
-  else-branch false ok = ok
-  else-branch true ()
-
-  committed : ∀ s r {v es t} → Account.transaction s r ≡ (Account.committed v es , t) →
-    r ≡ accepted v t es
-  committed s (rejected _) ()
-  committed s (accepted _ _ _) refl = refl
-
   reverted : ∀ s r {e t} → Account.transaction s r ≡ (Account.reverted e , t) → t ≡ s
   reverted s (rejected _) refl = refl
   reverted s (accepted _ _ _) ()
 
-  dispatch-via : ∀ ctx call s {c op} → resolve call ≡ just (Semantics.grant c op) →
-    Model.dispatch P ctx (RuntimeCall.request call) s ≡
-      Semantics.checked (Semantics.grant c op) ctx (arguments (RuntimeCall.request call)) s
-  dispatch-via ctx call s found rewrite found = refl
-
-  checked-execute : ∀ c op ctx xs s {v t es} →
-    Semantics.checked (Semantics.grant c op) ctx xs s ≡ accepted v t es →
-    Semantics.execute (Semantics.grant c op) ctx xs s ≡ accepted v t es
-  checked-execute c op ctx xs s ok = accepted-branch (Model.validState s)
-    (else-branch (Semantics.needsCoin (Semantics.grant c op) ∧ not (Model.valid Model.qualifiedCoinT (heldCoin ctx)))
-      (accepted-branch (Model.validContext ctx)
-        (accepted-branch (Model.validArguments (Semantics.schema (Semantics.grant c op)) xs) ok)))
-
 runtime-confinement : ∀ {s t} (step : Runs.Step s t) c op → Withdrawal op → ∀ {v es} →
   Runs.Step.outcome step ≡ Account.committed v es →
-  resolve (Runs.Step.call step) ≡ just (Semantics.grant c op) → RuntimeConfinement step c op
+  Semantics.resolve (RuntimeCall.request (Runs.Step.call step)) ≡ just (Semantics.grant c op) → RuntimeConfinement step c op
 runtime-confinement {s} step c op w refl found =
-  source-confinement c op (stepContext step) (parseGrantAuth c op (stepArguments step)) (take 3 (stepArguments step)) w
-    (run _ (checked-execute c op (stepContext step) (stepArguments step) s
-      (trans (sym (dispatch-via (stepContext step) (Runs.Step.call step) s found))
-        (committed s _ (Account.execution (Runs.Step.executed step))))))
+  source-confinement c op (stepContext step) (parseGrantAuth c op (stepArguments step)) (grantArguments (stepArguments step)) w
+    (run _ (Dispatch.execution-at address (Runs.Step.environment step) (Runs.Step.call step) (Runs.Step.executed step) found))
 
 step-frame : ∀ {s t} (step : Runs.Step s t) →
   GrantAction (Runs.Step.call step) (Runs.Step.outcome step) → Frame s t

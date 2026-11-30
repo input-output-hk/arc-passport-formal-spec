@@ -1,12 +1,16 @@
 # Contract specification DSL
 
+<a name="programs-and-ledgers"></a>
+<a name="2-the-small-effect-language"></a>
+
+Start with [Programs and ledgers](../src/Midnight/ContractDSL/Ledger.lagda.md)
+for the language, or [Building and admitting a transaction](../src/Midnight/ContractDSL/Contract.lagda.md)
+for the replay rules.
+
 ## Status and purpose
 
-This document describes the implemented executable Agda language for specifying
-Passport contract programs, its safety results, and separate ideal-resource
-history-privacy and conditional resource-replacement results. It is not a proof
-about deployed circuits or an end-to-end generic ZK tool. Its Passport application
-is the [recovery specification](recovery-specification.md).
+The DSL also supports ideal-resource history privacy and conditional resource
+replacement. The build certificate is an equality in Agda, not a public ZK proof.
 
 Compact, ZKIR and their compilation pipelines are outside the model.
 Relating a specification program to a circuit requires manual source review.
@@ -23,14 +27,9 @@ Relating a specification program to a circuit requires manual source review.
 
 ### Current core
 
-The implementation lives in [`src/Midnight/ContractDSL`](../src/Midnight/ContractDSL/).
-Recovery uses this core directly; the experimental privacy client is a separate
-observation and transport boundary.
-
-Start with [`Program`](../src/Midnight/ContractDSL/Program.agda) and
-[`Contract`](../src/Midnight/ContractDSL/Contract.agda); read the generic
-statements in [`Properties`](../src/Midnight/ContractDSL/Properties.agda)
-(proved in `ReplayProof`) and
+The generic safety statements are in
+[`Properties`](../src/Midnight/ContractDSL/Properties.agda) (proved in
+`ReplayProof`) and
 [`AdmissionProperties`](../src/Midnight/ContractDSL/AdmissionProperties.agda).
 
 The central safety lift relates accepted replay to evaluation at the actual
@@ -46,12 +45,12 @@ public-admission correspondence. Rejection preserves chain state.
 The [Hoare rules](../src/Midnight/ContractDSL/Hoare.agda) follow the program's
 binds. `bind-success` recovers the intermediate `Finished` result, the
 continuation's successful evaluation, and the concatenation of their journals.
-`hoare-pure`, `hoare-assert`, `hoare-ledger` and `hoare-bind` compose the
-outcome-based `Hoare` judgment. Ledger and assertion rules cover failure and
-success; `onSuccess` restricts preservation to successful outcomes. These rules
-impose no account policy.
+The rules `hoare-pure`, `hoare-assert`, `hoare-ledger` and `hoare-bind` compose
+proofs of the outcome-based `Hoare` judgment. Ledger and assertion rules cover
+failure and success; `onSuccess` restricts preservation to successful outcomes.
+These rules impose no account policy.
 Concrete applications are recovery's authority/execution proofs,
-[`Balance.send-details`](../src/Midnight/ContractDSL/Balance.agda) (positive,
+[`Balance.send-details`](../src/Midnight/ContractDSL/Balance.lagda.md) (positive,
 funded transfers and conservation), and
 [`PublicBoundary.query-input-details`](../src/Midnight/ContractDSL/PublicBoundary.agda)
 (a read-only membership query with its observed result and journal).
@@ -79,9 +78,9 @@ session starts and malformed scheduling. Its program/client premise is a
 mask-preserving agreement of the selected entry identities and program bodies
 for both fixed calls. The generic execution reports, statements and admission
 verdicts then correspond, even though the private draft certificates differ.
-This is a sufficient premise for the fixed honest two-call policy, not a
-completeness result for arbitrary couplings or a theorem for adaptive,
-variable-length applications with evolving state and arbitrary failures.
+The premise suffices for the fixed honest two-call policy. The theorem does not
+establish completeness for arbitrary couplings or cover adaptive, variable-length
+applications with evolving state and arbitrary failures.
 
 [`Experiment.Runtime.client`](../src/Midnight/ContractDSL/Experiment.agda)
 builds a certified core transaction and a separate experimental artifact.
@@ -115,8 +114,8 @@ In [`Merkle`](../src/Midnight/ContractDSL/Merkle.agda), `checkSecure` and
 and an arbitrary untrusted `Path`, checking private leaf equality and public
 root membership. The core input includes value, path and mask; the public
 projection hides all three. Only the fixture uses `Item = a | b | c | d` and a
-total `findItem`: its client supplies known values with computed valid paths,
-not a witness finder for arbitrary inputs. Journals and traces come from actual
+total `findItem`. Its client supplies known values with computed valid paths.
+It does not find witnesses for arbitrary inputs. Journals and traces come from actual
 evaluation. The insecure modification adds a read-only `flags.member` query,
 parameterized by a public pure classification function.
 
@@ -196,13 +195,13 @@ compilation claim for arbitrary DSL programs.
 
 The property must hold in the **ideal** assembled model. UC does not transport
 hidden state: a local invariant needs observation adequacy, and a historical
-property may need a stateful observer. Using robust transfer for the Merkle
-result would require an observable formulation with simulator-closed
-admissibility, not supplied by the honest ideal-resource proof.
+property may need a stateful observer. Robust transfer for the Merkle result
+requires an observable formulation with simulator-closed admissibility. The
+honest ideal-resource proof does not supply one.
 
-No cryptographic construction or assumption is postulated, and no
-negligible-stable application privacy or PPT theorem is instantiated. Actual
-ZK/communication resources require emulation proofs, matching code/account
+The DSL postulates no cryptographic construction or assumption. It does not
+instantiate a negligible-stable application privacy theorem or a PPT theorem.
+Actual ZK/communication resources require emulation proofs, matching code/account
 and public/private boundaries, certified polynomial interaction allowances,
 and separate PPT admissibility: interaction allowances do not bound
 computation or message size.
@@ -228,9 +227,9 @@ Compact or establishing correspondence with its compiler output.
 
 ### Coverage profile and Midnight correspondence references
 
-The Passport application is a **post-bootstrap, single-account authority
-model** with public ledger observations and one selected atomic segment. It
-does not specify all Passport custody, grant or client features.
+The Passport application models authority for one account after bootstrap. It
+covers public ledger observations and one selected atomic segment. It does not
+specify all Passport custody, grant or client features.
 
 | Feature | Representation or required boundary |
 |---|---|
@@ -279,44 +278,22 @@ rather than combining semantics from different versions.
 
 ## Implemented semantics
 
-### 2. The small effect language
+During replay, `Execution.apply` recomputes `prepare` and compares its result
+with the journal entry. Two eligible blind increments can both commit; an
+unconditional write can overwrite a concurrent change. The account model's
+[read/write increments](conformance-recovery.md#ledger-primitive-boundary)
+record the read and therefore behave differently. Adapters reject malformed
+evidence before admission. Segment rollback does not cover fees, other segments
+or external witness/prover traffic.
 
-[`Program.agda`](../src/Midnight/ContractDSL/Program.agda) defines assertions,
-publication, deferred chain-time requirements and typed ledger effects.
-[`Ledger.agda`](../src/Midnight/ContractDSL/Ledger.agda) indexes operations,
-results and failures by `Kind`. The model omits Compact's `disclose` annotation
-rather than treating it as an operation or publication. Actual ledger queries,
-publications and explicitly declassified results determine observations.
-This does not model Compact's disclosure checker or establish an
-information-flow guarantee.
+<a name="disclosure"></a>
 
-Evaluation uses a private working ledger view: reads see earlier writes.
-Success records the result, working state and ordered journal; failure discards
-the proposed journal. [`ObservedExecution.agda`](../src/Midnight/ContractDSL/ObservedExecution.agda)
-also records pre-abort observations; `execute-correct` equates its outcome
-with `Program.eval`. Already-emitted client I/O is not rolled back.
-
-A `Transaction` carries its input, build view and finished execution with a
-proof of evaluation for the fixed entrypoint. This is not a public ZK proof.
-Malformed raw evidence cannot inhabit this type; conformance adapters reject
-it before core admission. The receiving contract fixes `self`, checks the
-target and replays the certified journal against the actual chain state.
-`Ledger.Execution.apply` recomputes `prepare` and checks the recorded result;
-there is no arbitrary state-transformer submission route or whole-state
-snapshot-equality requirement. Exact reads, blind counter deltas and predicate
-queries therefore have different dependencies. Two eligible blind increments
-can both commit; an exact stale read rejects. A predicate can remain valid after
-its underlying value changes. An unconditional write can overwrite a concurrent
-change. Account field read/write increments must not be replaced with blind
-counter deltas: see the
-[account primitive boundary](conformance-recovery.md#ledger-primitive-boundary).
-
-Replay commits its resulting state, not the stale preparation working copy.
-If any operation, time condition or target check fails, none of the selected
-account segment's changes commit. This does not establish rollback of fees,
-other successful segments or external witness/prover traffic. `Submission.now`
-is the admission context used for deferred time conditions, not a check of the
-client's clock during preparation.
+The model omits Compact's `disclose` annotation. Actual queries, publications
+and explicitly declassified results determine observations; this is not an
+information-flow guarantee or a model of Compact's disclosure checker.
+[`ObservedExecution`](../src/Midnight/ContractDSL/ObservedExecution.agda) also
+records pre-abort observations, with `execute-correct` equating its outcome to
+`Program.eval`. Already-emitted client I/O is not rolled back.
 
 ### Source correspondence examples
 
@@ -325,45 +302,44 @@ entrypoint](https://docs.midnight.network/compact/reference/writing.md#local-sta
 from the official [lock example](https://docs.midnight.network/compact/reference/writing.md).
 It checks the set flag and derived authority, clears the flag and increments
 the round. The source derives authority by hashing the round and secret with
-`persistentHash` and the `"midnight:examples:lock:pk"` domain; it is not a
-digital-signature scheme. The documentation's complete program pins language
-**0.16**. Exact encoding and implicit counter reads need manual review for a
-newer toolchain; no compilation or execution of that Compact source is asserted.
-Accepted-transition safety is a witness-relation result, not witness extraction,
-preimage resistance, unlinkability or privacy against a prover.
+`persistentHash` in the `"midnight:examples:lock:pk"` domain. It uses no digital
+signatures. The complete program in the documentation pins language **0.16**.
+For a newer toolchain, review the exact encoding and implicit counter reads
+manually. The model results do not attest to compilation or execution of that
+Compact source. Accepted-transition safety describes the witness relation; it
+does not establish witness extraction, preimage resistance, unlinkability or
+privacy against a prover.
 `clear-safety` and `accepted-clear` cover the accepted transition; the bounded
 round invariant holds at reachable states through both the native protocol
 and the experimental client.
 
-[`Balance`](../src/Midnight/ContractDSL/Balance.agda) checks transfer,
-failure and replay on an independent
-[two-account ledger](../src/Midnight/ContractDSL/BalanceLedger.agda), lifting
-conservation through both interfaces. [`MerkleState`](../src/Midnight/ContractDSL/MerkleState.agda)
+The balance example also checks conservation through both interfaces.
+[`MerkleState`](../src/Midnight/ContractDSL/MerkleState.agda)
 checks matching-root success, updates, stale rejection and fresh acceptance,
 and mutable flags over the shared lock/Merkle
 [ledger operations](../src/Midnight/ContractDSL/MidnightLedger.agda).
 
 The frozen compiler
 [counter example](https://github.com/LFDT-Minokawa/compact/blob/66d355efffe9e77b3814cebc0d50a28c95494420/examples/adt/exports/counter.compact)
-instead performs `c.increment(disclose(amount))` without an exact read.
-It distinguishes delta semantics from read/replace semantics. This source pin
-is a development snapshot, not a claim about every released toolchain.
+instead performs `c.increment(disclose(amount))` without an exact read, illustrating
+delta semantics rather than read/replace semantics. The pin identifies a
+development snapshot and does not establish semantics for every released toolchain.
 
 ### History privacy and correlation leak
 
 The insecure query exposes `classify(item) xor mask`, not the item or a
-`disclose` annotation. Both flags are present in the fixed fixture: both
-variants return unit and leave the ledger unchanged, without claiming the
-same journal, cost or proof bytes.
+`disclose` annotation. In the fixed fixture, both flags are present, so either
+variant returns unit and leaves the ledger unchanged. This does not establish
+equality of journals, costs or proof bytes.
 
 The client samples one private uniform mask per session and reuses it for two
 preparation/submission pairs. Compare `(a,b)` and `(a,c)` **within each fixed
 code identity**, with the same public fixture and metadata. The fixture's
 classification tests values 3 and 4 (true for `c,d`, false for `a,b`); it is
-not taken from Midnight's source. One tag is uniform, but `paired-tags` shows
-that XORing both tags cancels the mask. The insecure observer's probability
-gap and guessing success are both **1**, with advantage **1/2** over random
-guessing. This needs no hardness assumption and does not break a ZK primitive.
+not taken from Midnight's source. A single tag is uniform. `paired-tags` shows
+that XORing the pair cancels the mask. The insecure observer's probability gap
+and guessing success are both 1, with advantage 1/2 over random guessing.
+Distinguishing the histories requires no hardness assumption or break of a ZK primitive.
 
 [`Privacy.agda`](../src/Midnight/ContractDSL/Privacy.agda) discharges
 `ProgramHistoryPrivacy` for the secure histories and applies `lift-privacy`
@@ -421,10 +397,9 @@ assumptions, manual correspondence evidence, and executed implementation checks.
 ## Shared-simulator replacement and remaining limits
 
 [`PrivacyReplacement.agda`](../src/Midnight/ContractDSL/PrivacyReplacement.agda)
-extracts a simulator once from resource emulation using upstream `≤UC⇒dummy`.
-`context-simulation` uses that same simulator for every honest context,
-challenge world, prefix, observer and schedule. It does not extract unrelated
-simulators from the two assembled worlds.
+extracts one simulator from resource emulation using upstream `≤UC⇒dummy`.
+`context-simulation` uses it for every honest context, challenge world, prefix,
+observer and schedule, so the two assembled worlds share the same simulator.
 
 `Replacement.TwoWorld.transfer-observation` transfers ideal equality under that
 shared simulated observer to real equality. `transfer-private` requires ideal
@@ -435,9 +410,9 @@ A narrower simulator class needs a separate proof that the extracted simulator
 belongs to it; emulation alone does not provide that membership.
 
 Exact replacement compares both verdict subprobabilities at every positive
-rational slack, including prefixes. Always rejecting is not divergence:
-missing termination mass is preserved, without a finite settling bound for
-arbitrary machines.
+rational slack, including prefixes. The comparison distinguishes always rejecting
+from diverging and preserves missing termination mass without requiring a finite
+settling bound for arbitrary machines.
 
 [`PrivacyReplacementExample.agda`](../src/Midnight/ContractDSL/PrivacyReplacementExample.agda)
 is a finite deterministic demonstration using upstream `StdUC`, Cartesian sets
@@ -446,25 +421,25 @@ the ideal adversary sees `b`, the real adversary sees `not b`, and both honest
 ports supply `(b, not b)`. The negation simulator proves emulation. The contexts
 read the first component or complement the second; the ideal payload invariant
 makes them agree for every simulator and prefix observer. `real-private` and
-`shared-observer-transfer` exercise relational transfer. The correlation
-observer differs between the unsimulated ideal and real systems but agrees
-after simulation, showing why honest-only ideal privacy is insufficient.
-`contexts-sensitive` breaks the payload invariant with `(b,b)` and distinguishes
-the contexts. `rejection-not-divergence` distinguishes finite rejection
-observations; actual machine divergence is handled by the exact setup, not by
-this finite alphabet.
+`shared-observer-transfer` exercise relational transfer. The correlation observer
+gives different verdicts on the unsimulated ideal and real systems and the same
+verdict after simulation. Honest-only ideal privacy is therefore insufficient
+for transfer. `contexts-sensitive` breaks the payload invariant with `(b,b)`
+and distinguishes the contexts. `rejection-not-divergence` distinguishes finite
+rejection observations. The exact setup handles actual machine divergence, which
+the finite alphabet does not represent.
 
 No end-to-end Merkle theorem connects the honest ideal-resource proof to
 simulator-closed real-resource privacy.
 
 ## Running the DSL fixtures
 
-From the repository root, type-check the shared-simulator demonstration and
-run the following fixtures: [`Smoke`](../src/Midnight/ContractDSL/Smoke.agda)
-exercises assembled lock, balance and mutable-root Merkle strategies through
-the experimental client (success, operation/assertion failures, valid replay
-and current-state conflicts); `PublicBoundaryMain` runs the public-boundary
-regressions, and `PrivacySmokeMain` exhausts the rational privacy distributions.
+From the repository root, type-check the shared-simulator demonstration and run
+the three fixtures. [`Smoke`](../src/Midnight/ContractDSL/Smoke.agda) exercises
+assembled lock, balance and mutable-root Merkle strategies through the experimental
+client (success, operation/assertion failures, valid replay and current-state
+conflicts). `PublicBoundaryMain` runs the public-boundary regressions.
+`PrivacySmokeMain` exhausts the rational privacy distributions.
 
 ```sh
 LC_ALL=C.UTF-8 pagda --useUntracked false check \

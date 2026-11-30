@@ -222,6 +222,7 @@ return : A → M A
 return x s = accepted x s []
 
 infixl 1 _>>=_ _>>_
+-- A later rejection drops the tentative state and all earlier effects.
 _>>=_ : M A → (A → M B) → M B
 (m >>= f) s with m s
 ... | rejected e = rejected e
@@ -316,9 +317,6 @@ readCaller ctx = emit (contextRead "caller" (caller ctx)) >> return (caller ctx)
 held : Context → Value → M Value
 held ctx color = emit (witness "held_coin" color (heldCoin ctx)) >> return (heldCoin ctx)
 
--- Constructor parameters are boot commitment, encryption key, recovery key,
--- recovery wrap and veto-window seconds, in the Compact constructor's order.
--- Stale recovery slots remain represented after their live length is cleared.
 initialState : Value → Value → Value → Value → ℕ → State
 initialState boot encryption recovery wrap window = state
   (("round" , nat 0) ∷ ("enc_key" , encryption) ∷ ("inbox" , tuple []) ∷

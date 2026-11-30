@@ -1,10 +1,21 @@
+# Local account execution
+
+`dispatch` selects the named circuit and checks its arguments, context, held coin
+when required, and ledger schema except at construction. `deploy` starts from an
+empty ledger; activation installs the first device. `Primitives` supplies the cryptography.
+
+For a Jubjub unshielded withdrawal, the device entry must match the key, epoch
+and use counter. The signature binds the account, operation, device, colour,
+amount, recipient and nonce. The circuit rolls the entry, verifies the signature,
+advances the nonce and round, then debits the balance and records `sendUnshielded`.
+If the debit fails, `step` restores even the old device entry and returns no effects.
+Success returns the new state, result and ordered effects. It does not establish native ledger adoption.
+
+Next: [Recovery rules and admission](Passport.AccountRecovery.html).
+
+```agda
 {-# OPTIONS --safe --without-K #-}
 
--- Complete account transition specification. AccountRecovery remains the
--- deliberately smaller recovery abstraction; its theorem statements are not
--- assertions about the additional bootstrap, grant, inbox, or native effects.
--- Conformance.FullAccount supplies dispatch; its Body, Grant and Crypto modules
--- define the circuit semantics.
 module Passport.Account where
 
 open import Conformance.FullAccount using (dispatch)
@@ -29,9 +40,6 @@ data Observation : Set where
   committed : Value → List Effect → Observation
   reverted : Error → Observation
 
--- Rejection exposes neither a tentative ledger nor tentative native effects.
--- Admission of a committed native-effect list is a transaction/VM obligation,
--- distinct from execution of the Compact author program represented here.
 transaction : State → Execution Value → Observation × State
 transaction old (rejected e) = reverted e , old
 transaction old (accepted answer next effects) = committed answer effects , next
@@ -39,11 +47,9 @@ transaction old (accepted answer next effects) = committed answer effects , next
 step : Primitives → Context → RawCall → State → Observation × State
 step P ctx call s = transaction s (dispatch P ctx call s)
 
--- A graph of step, not an independently defined admission relation. Its
--- determinism follows from this equation, not from a circuit-specific proof.
 record Transition (P : Primitives) (ctx : Context) (call : RawCall) (before : State)
     (observation : Observation) (after : State) : Set where
   constructor transition
   field execution : step P ctx call before ≡ (observation , after)
 open Transition public
-
+```

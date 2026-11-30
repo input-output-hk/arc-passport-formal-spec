@@ -69,8 +69,8 @@ claim about a sum over all accounts or a global finite-total conservation theore
 ## Limits and custody integration
 
 The [custody model](account-custody.md) uses these effects to answer balance
-queries for one account and asset. Its architecture theorem is about enabled
-answers, not wallet synchronization.
+queries for one account and asset. The architecture theorem concerns when it is
+possible to answer, not whether a wallet synchronizes.
 
 ## Executable examples
 

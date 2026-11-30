@@ -1,9 +1,9 @@
 # Recovery assurance and conformance
 
-This page covers the [recovery slice](recovery-specification.md), its checked
-corrected contract, and the [runtime transition monitor](#runtime-transition-monitor)
-for that model. The earlier Compact implementation tested by the slice is
-Passport `5d12798321d3daba37b1da90162ee1468daf38a6` plus signer-randomness
+The [recovery slice](recovery-specification.md) includes a checked contract with
+corrected finalisation and a [runtime transition monitor](#runtime-transition-monitor)
+for the model. The earlier Compact implementation tested against the slice
+combines Passport `5d12798321d3daba37b1da90162ee1468daf38a6` with signer-randomness
 injection ending at `7d21a277be9f92e7bc36a1a296599b9420194c44`. The
 `source` comparator retains device entries at finalisation; the `corrected`
 model replaces the device set with the recorded successor.
@@ -27,13 +27,13 @@ file in the source tree.
 ## Earlier source counterexample
 
 In the earlier Compact simulator, an enrolled device `A` at epoch 0 used
-ordinary jubjub enrolment to plant `A` at epoch 1, counter 0. A legitimate
-recovery installed a distinct successor after the deadline. Finalisation
+ordinary jubjub enrolment to plant an entry for `A` at epoch 1, counter 0.
+A legitimate recovery installed a distinct successor after the deadline. Finalisation
 retained the planted entry, so `A` could then sign a fresh withdrawal at
 the current nonce and spend the full balance. No forgery, signature replay or
-commitment collision was needed. The source-shaped model agreed; the corrected model
-rejected the withdrawal with `unknownDevice`, and both comparison oracles
-detected the divergence. This is [executed counterexample evidence](https://github.com/input-output-hk/arc-passport-formal-spec/blob/ee3f03062c8a455bc321c4a3518380b642152237/docs/conformance-recovery.md#original-result),
+commitment collision was needed. The source-shaped model also allowed the
+withdrawal; the corrected model rejected it with `unknownDevice`. Both comparison
+oracles detected the divergence. This is [executed counterexample evidence](https://github.com/input-output-hk/arc-passport-formal-spec/blob/ee3f03062c8a455bc321c4a3518380b642152237/docs/conformance-recovery.md#original-result),
 not a source-model reachability theorem or a result about the pinned
 full-account target.
 
@@ -59,10 +59,10 @@ No deployment or state-migration evidence is claimed.
 
 The intended corrected model replaces the set with a singleton. The repaired
 comparison projects the map to entries whose stamp equals the current epoch.
-Simulator tests exercised future-epoch plants in both authentication arms,
-including varied counters and successive recoveries. This is not physical
-deletion or a proved simulation relation. Scoped-grant authority exclusion
-is outside this slice.
+Simulator tests covered entries planted for future epochs in both authentication
+branches, with varying counters and successive recoveries. The repair does not
+physically delete entries, and there is no proved simulation relation.
+Scoped-grant authority exclusion is outside this slice.
 
 ## Checked formal scope
 
@@ -86,8 +86,9 @@ combinations are ordinary `Program` functions in
 [`Recovery`](../src/Conformance/Recovery.agda), not opaque ledger operations.
 For example, `bumpRound` reads the scalar before its bounded replacement write;
 `credit` records membership and, on the present branch, the balance value.
-These correspond to `popeq` reads followed by `ins` writes in generated
-Compact code, by manual inspection, not verified compilation.
+Manual inspection of the generated Compact code found corresponding `popeq`
+reads followed by `ins` writes. This correspondence was not verified by a
+compilation proof.
 
 The representation still has explicit limits:
 
@@ -375,13 +376,13 @@ established by this monitor.
 
 ## Reproduce simulator comparisons
 
-Use an implementation `contract/` checkout matching one of the slice's pins
-in [`recovery-pins.json`](../conformance/harness/recovery-pins.json), not the
-full-account source. The two signer commits supply injectable draws for both
-ordinary authorisation and recovery submission (drawing the recovery nonce
-before the successor nonce). The stamped-map checkout also needs the pinned
-changes to account and signing sources; checking out its base commit alone
-does not supply the repair.
+Use an implementation `contract/` checkout that matches a slice pin in
+[`recovery-pins.json`](../conformance/harness/recovery-pins.json). The full-account
+source is a separate target. The two signer commits make draws injectable for
+ordinary authorisation and recovery submission. For recovery submission, the
+recovery nonce is drawn before the successor nonce. The stamped-map checkout
+requires the pinned changes to the account and signing sources in addition to
+the base commit.
 
 Install the implementation's dependencies in its `contract/` directory (`npm
 ci --ignore-scripts` for the stamped-map checkout). The pinned dependency
@@ -415,11 +416,11 @@ export RECOVERY_IMPLEMENTATION=repaired
 ```
 
 These manual runs do not validate pins. They cover the specification's
-[acceptance scenarios](recovery-specification.md#acceptance-scenarios),
-generated post-finalisation planted uses over one to three recoveries, and
-seeded interleavings with fresh planted-key requests. The source must agree
-with `source` and exhibit the annotated divergences against `corrected`; the
-repair must reject the planted key and agree with `corrected`.
+[acceptance scenarios](recovery-specification.md#acceptance-scenarios), generated
+requests using planted entries after finalisation in sequences of one to three
+recoveries, and seeded interleavings with fresh requests signed by the planted keys.
+The source must agree with `source` and exhibit the annotated divergences against
+`corrected`; the repair must reject the planted key and agree with `corrected`.
 
 ### Pinned repeatable gate
 
@@ -430,9 +431,9 @@ overrides even when its paths are supplied explicitly.
 [`gate.mjs`](../conformance/harness/gate.mjs) takes explicit source, repaired,
 model, compiler and `pagda` paths. `run --pins LOCK.json` validates enrolled
 inputs, recompiles the implementation circuits in isolation, and runs the
-comparisons, monitors and mutation checks. With changed inputs, a reviewed
-`pin --repair-sha256 SHA256 --output NEW_LOCK.json` enrolls a **new** snapshot;
-the command refuses to overwrite a lock.
+comparisons, monitors and mutation checks. Review changed inputs before enrolling
+a new snapshot with `pin --repair-sha256 SHA256 --output NEW_LOCK.json`.
+The command refuses to overwrite a lock.
 
 The enrolled [`recovery-gate-lock.json`](../conformance/recovery-gate-lock.json)
 applies to its exact pre-port model binary, sources, tools, harness and
@@ -467,9 +468,9 @@ are separate from the complete gate; neither reran or reenrolled it.
   Aborted calls provide no completed proof-data trace, so only verdict and
   unchanged state are compared. Neither route authenticates native effects or
   verifies a transcript-to-journal refinement.
-- **Simulator, not chain.** No proof generation, ZK verification, fee behaviour,
-  node admission, or deployment follows from simulator agreement. These
-  comparisons share the implementation's hashing and curve arithmetic.
+- **Simulator, not chain.** Simulator agreement does not establish proof
+  generation, ZK verification, fee behaviour, node admission or deployment.
+  Both sides use the implementation's hashing and curve arithmetic.
 - **Observation boundaries.** The earlier source-versus-corrected comparison
   masks retained pre-recovery entries at finalisation, but the rolled planted
   entry still distinguishes the post-recovery states. The repair comparison

@@ -28,7 +28,7 @@ open import Relation.Nullary using (¬_)
 private
   module Proof = DeviceSecurityProof P
 
-open AccountSemantics P using (deviceCall)
+open AccountSemantics P using (deviceCall; deviceAuth)
 
 ------------------------------------------------------------------------
 -- Successful device authorisation

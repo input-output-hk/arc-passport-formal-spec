@@ -14,23 +14,24 @@ open import Conformance.FullAccountDeviceSecurityProof P
     bump-preserves; readSelf-preserves; createCoin-preserves; inboxAppend-preserves;
     return-run; bump-run; cell-lookup; cell-insert-same)
 open import Conformance.FullAccountExecution using (Run; run; then)
-open import Data.Bool.Base using (Bool; true; false; if_then_else_)
+open import Data.Bool.Base using (true; false; if_then_else_)
 open import Data.Empty using (⊥; ⊥-elim)
 open import Data.List.Base using (List; []; _∷_)
 open import Data.List.Relation.Unary.All as All using (All; []; _∷_)
 open import Data.Maybe.Base using (just; nothing)
 open import Data.Maybe.Properties using (just-injective)
-open import Data.Nat.Base using (ℕ; suc; _+_; _^_; _<ᵇ_)
+open import Data.Nat.Base using (suc; _+_; _^_; _<ᵇ_)
 open import Data.Nat.Properties using (+-suc)
 open import Data.Product.Base using (_×_; _,_; proj₁; proj₂)
 open import Data.String.Base using (String)
 open import Relation.Binary.Construct.Closure.ReflexiveTransitive using (ε; _◅_)
 open import Relation.Binary.PropositionalEquality using (_≡_; _≢_; refl; sym; trans; cong; subst)
 import Passport.Account as Account
+import Passport.AccountDispatchProof P as Dispatch
 open import Passport.AccountLifecycle P using (RuntimeCall; executionContext)
 open import Passport.OutsiderPreservation P address
 
-open Semantics using (execute; checked; schema; depositPublic; depositPrivate)
+open Semantics using (execute; depositPublic; depositPrivate)
 
 credit-frame : ∀ {k} color amount → stringEqual k "unshielded_balances" ≡ false →
   Preserves k (credit color amount)
@@ -69,61 +70,22 @@ private
   step-arguments : ∀ {s t} → Runs.Step s t → List Value
   step-arguments step = arguments (RuntimeCall.request (Runs.Step.call step))
 
-  accepted-branch : ∀ {A : Set} b {good : Execution A} {error v t es} →
-    (if b then good else rejected error) ≡ accepted v t es → good ≡ accepted v t es
-  accepted-branch true ok = ok
-  accepted-branch false ()
-
-  committed : ∀ s r {v es t} → Account.transaction s r ≡ (Account.committed v es , t) →
-    r ≡ accepted v t es
-  committed s (rejected _) ()
-  committed s (accepted _ _ _) refl = refl
-
   reverted : ∀ s r {e t} → Account.transaction s r ≡ (Account.reverted e , t) → t ≡ s
   reverted s (rejected _) refl = refl
   reverted s (accepted _ _ _) ()
 
-  dispatch-via : ∀ ctx call s {e} → resolve call ≡ just e →
-    Model.dispatch P ctx (RuntimeCall.request call) s ≡
-      checked e ctx (arguments (RuntimeCall.request call)) s
-  dispatch-via ctx call s found rewrite found = refl
-
-  public-execute : ∀ ctx xs s {v t es} → checked depositPublic ctx xs s ≡ accepted v t es →
-    execute depositPublic ctx xs s ≡ accepted v t es
-  public-execute ctx xs s ok = accepted-branch (Model.validState s)
-    (accepted-branch (Model.validContext ctx)
-      (accepted-branch (Model.validArguments (schema depositPublic) xs) ok))
-
-  private-execute : ∀ ctx xs s {v t es} → checked depositPrivate ctx xs s ≡ accepted v t es →
-    execute depositPrivate ctx xs s ≡ accepted v t es
-  private-execute ctx xs s ok = accepted-branch (Model.validState s)
-    (accepted-branch (Model.validContext ctx)
-      (accepted-branch (Model.validArguments (schema depositPrivate) xs) ok))
-
-  public-run : ∀ {s t} (step : Runs.Step s t) {v es} →
-    Runs.Step.outcome step ≡ Account.committed v es → resolve (Runs.Step.call step) ≡ just depositPublic →
-    Run (execute depositPublic (executionContext address (Runs.Step.environment step))
-      (arguments (RuntimeCall.request (Runs.Step.call step)))) s v t
-  public-run {s} step refl found = run _ (public-execute (step-context step) (step-arguments step) s
-    (trans (sym (dispatch-via (step-context step) (Runs.Step.call step) s found))
-      (committed s (Model.dispatch P (step-context step) (RuntimeCall.request (Runs.Step.call step)) s)
-        (Account.execution (Runs.Step.executed step)))))
-
-  private-run : ∀ {s t} (step : Runs.Step s t) {v es} →
-    Runs.Step.outcome step ≡ Account.committed v es → resolve (Runs.Step.call step) ≡ just depositPrivate →
-    Run (execute depositPrivate (executionContext address (Runs.Step.environment step))
-      (arguments (RuntimeCall.request (Runs.Step.call step)))) s v t
-  private-run {s} step refl found = run _ (private-execute (step-context step) (step-arguments step) s
-    (trans (sym (dispatch-via (step-context step) (Runs.Step.call step) s found))
-      (committed s (Model.dispatch P (step-context step) (RuntimeCall.request (Runs.Step.call step)) s)
-        (Account.execution (Runs.Step.executed step)))))
+  step-run : ∀ {s t e} (step : Runs.Step s t) {v es} → Runs.Step.outcome step ≡ Account.committed v es →
+    Semantics.resolve (RuntimeCall.request (Runs.Step.call step)) ≡ just e →
+    Run (execute e (step-context step) (step-arguments step)) s v t
+  step-run step refl found = run _
+    (Dispatch.execution-at address (Runs.Step.environment step) (Runs.Step.call step) (Runs.Step.executed step) found)
 
 step-frame : ∀ {s t} (step : Runs.Step s t) →
   OutsiderAction (Runs.Step.call step) (Runs.Step.outcome step) → Frame s t
 step-frame step (publicDeposit found) k p =
-  public-frame k p (step-context step) (step-arguments step) (public-run step refl found)
+  public-frame k p (step-context step) (step-arguments step) (step-run step refl found)
 step-frame step (privateDeposit found) k p =
-  private-frame k p (step-context step) (step-arguments step) (private-run step refl found)
+  private-frame k p (step-context step) (step-arguments step) (step-run step refl found)
 step-frame {s} step (refused _) k p = cong (λ t → lookupCell k (ledger t))
   (reverted s _ (Account.execution (Runs.Step.executed step)))
 
@@ -218,12 +180,12 @@ round-cost idle = refl
 round-cost (attempt step (publicDeposit found) rest) =
   trans (round-cost rest) (trans
     (cong (successfulDeposits rest +_)
-      (proj₁ (public-round (step-context step) (step-arguments step) (public-run step refl found))))
+      (proj₁ (public-round (step-context step) (step-arguments step) (step-run step refl found))))
     (+-suc (successfulDeposits rest) _))
 round-cost (attempt step (privateDeposit found) rest) =
   trans (round-cost rest) (trans
     (cong (successfulDeposits rest +_)
-      (proj₁ (private-round (step-context step) (step-arguments step) (private-run step refl found))))
+      (proj₁ (private-round (step-context step) (step-arguments step) (step-run step refl found))))
     (+-suc (successfulDeposits rest) _))
 round-cost {s} (attempt step (refused _) rest) = trans (round-cost rest)
   (cong (λ t → successfulDeposits rest + roundValue t)
@@ -232,9 +194,9 @@ round-cost {s} (attempt step (refused _) rest) = trans (round-cost rest)
 round-fits : ∀ {s t} → OutsiderTrace s t → RoundFits s → RoundFits t
 round-fits idle fits = fits
 round-fits (attempt step (publicDeposit found) rest) fits =
-  round-fits rest (proj₂ (public-round (step-context step) (step-arguments step) (public-run step refl found)))
+  round-fits rest (proj₂ (public-round (step-context step) (step-arguments step) (step-run step refl found)))
 round-fits (attempt step (privateDeposit found) rest) fits =
-  round-fits rest (proj₂ (private-round (step-context step) (step-arguments step) (private-run step refl found)))
+  round-fits rest (proj₂ (private-round (step-context step) (step-arguments step) (step-run step refl found)))
 round-fits {s} (attempt step (refused _) rest) fits = round-fits rest
   (subst RoundFits (sym (reverted s _ (Account.execution (Runs.Step.executed step)))) fits)
 
@@ -245,14 +207,14 @@ round-budget trace fits = subst (λ n → (n <ᵇ 2 ^ 64) ≡ true)
 
 -- Successful bootstrap/finalisation cannot enter the restricted class. Refused
 -- attempts to either entrypoint can, and are covered by transaction rollback.
-activation-excluded : ∀ call c {v es} → resolve call ≡ just (Semantics.activation c) →
+activation-excluded : ∀ call c {v es} → Semantics.resolve (RuntimeCall.request call) ≡ just (Semantics.activation c) →
   OutsiderAction call (Account.committed v es) → ⊥
 activation-excluded call c found (publicDeposit deposit) with trans (sym found) deposit
 ... | ()
 activation-excluded call c found (privateDeposit deposit) with trans (sym found) deposit
 ... | ()
 
-finalisation-excluded : ∀ call {v es} → resolve call ≡ just Semantics.finaliseRecovery →
+finalisation-excluded : ∀ call {v es} → Semantics.resolve (RuntimeCall.request call) ≡ just Semantics.finaliseRecovery →
   OutsiderAction call (Account.committed v es) → ⊥
 finalisation-excluded call found (publicDeposit deposit) with trans (sym found) deposit
 ... | ()

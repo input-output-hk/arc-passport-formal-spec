@@ -2,16 +2,17 @@
 
 open import Conformance.FullAccountTypes
 
--- Whole-history local contract accounting, not ledger adoption or a proof of
--- SHA-256 binding. HistoryAgreement concerns only the two spent openings at
--- an accepted grant spend. It assumes neither a cumulative cap nor that the
--- caller's spentPrev already equals a historical sum.
+-- In a deployment-rooted local history, HistoryAgreement compares each accepted
+-- grant spend's (salt, spentPrev) with its matching issuance's (salt, historical total).
+-- If those openings give the same commitment, both components must agree. The
+-- premise concerns only those pairs and assumes neither global SHA-256 binding
+-- nor the historical invariant. This accounting does not cover ledger adoption.
 --
 -- historyBook records every accepted grant amount under the most recent
 -- actual issuance at that id. Reissue archives the old episode, revoke-all
 -- archives the current map, and refusals do not change the book. Revocation
 -- and recovery preserve its accounting. Issuance retains stored id, epoch,
--- generation and issuedAt; amounts are newest first.
+-- generation and issuedAt.
 module Passport.GrantSpendingProperties (P : Primitives) (address : Value) where
 
 open import Data.List.Base using (_++_)

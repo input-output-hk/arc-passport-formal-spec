@@ -9,11 +9,11 @@ finalized ledger events, not a wallet that can miss events or serve a stale cach
 
 Start at [`Passport`](../src/Passport.lagda.md), then read:
 
-1. [`AccountCustody`](../src/Passport/AccountCustody.agda) for the event and
+1. [`AccountCustody`](../src/Passport/AccountCustody.lagda.md) for the event and
    query interfaces, checked event receipt, and custody machine.
 2. [`AccountCustodyProperties`](../src/Passport/AccountCustodyProperties.agda)
    for the local accounting and query guarantees.
-3. [`AccountCustodyArchitecture`](../src/Passport/AccountCustodyArchitecture.agda)
+3. [`AccountCustodyArchitecture`](../src/Passport/AccountCustodyArchitecture.lagda.md)
    for the full architecture model with concrete custody and parameterized
    surrounding components.
 4. [`AccountCustodyArchitectureProperties`](../src/Passport/AccountCustodyArchitectureProperties.agda)
@@ -26,10 +26,10 @@ the reporting interface independently of the whole-architecture theorem.
 
 An account/asset pair selects both the queried balance and the transaction effect
 being measured. Effects are derived from structured transfer and fee fields;
-rejected transactions contribute zero. A claimed adoption is admitted only when
-it agrees with the finalized ledger's actual authorization, funding, and freshness
-checks in the custody prestate. Thus supplying a transaction with a claimed
-successful outcome does not itself authorize an accounting update.
+rejected transactions contribute zero. Custody finalizes the transaction in its
+current state and admits the event only if the claimed outcome matches the
+ledger's result. A correctly reported rejection is a step that leaves the state
+unchanged. An outcome mismatch in either direction produces no step.
 
 The initial balance comes from the initial ledger state. Balance-query steps do
 not move funds. Accepted transaction steps include the fee in the payer's debit,

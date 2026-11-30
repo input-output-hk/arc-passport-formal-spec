@@ -1,9 +1,24 @@
+# Balances at the Passport boundary
+
+In the [fixed wiring](Midnight.Passport.Semantics.html), `CHAIN` feeds finalized
+events to [custody](Passport.AccountCustody.html). The deployment supplies the
+authorization decision, message types and seven other machines. A user balance
+query goes through the passport key to custody on `JUBJUB-SCHNORR`; the reply
+returns the same way. Wiring alone does not make the passport key forward either message.
+
+`Observation` starts with custody's opening balance for one account and asset.
+Only adopted `CHAIN` events contribute: credits minus debits, including fees.
+Interpreting the result as a chain balance requires a complete opening ledger
+and finalized event stream. The [balance theorem](https://github.com/input-output-hk/arc-passport-formal-spec/blob/main/src/Passport/AccountCustodyArchitectureProperties.agda)
+states the additional relay assumptions for user replies.
+
+Next: [Passport properties](Passport.html#properties).
+
+```agda
 {-# OPTIONS --safe #-}
 
 open import Relation.Binary.Definitions using (DecidableEquality)
 
--- The complete Passport diagram with a concrete finalized-ledger custody box.
--- The deployment supplies every box except custody.
 module Passport.AccountCustodyArchitecture
   (Account Asset TxId : Set)
   (_≟Account_ : DecidableEquality Account)
@@ -102,3 +117,4 @@ module Execution
         (getBalance key) (balanceIs key)
       module Theorem = Ports.Theorem (machineModel components)
         (C.effect key) s₀ genesisBalance
+```

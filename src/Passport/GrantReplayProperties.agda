@@ -9,11 +9,12 @@ open import Conformance.FullAccountTypes
 -- Nonce growth and retained issuance identity are source conclusions, not
 -- assumptions. Amount positivity and spent-opening binding are unnecessary.
 --
--- The byte-signature exclusion additionally needs RelevantRequestBinding and
--- SignatureTokenInterpretation (GrantReplay). Both are relevant-pair crypto
--- premises, not claims proved by the symbolic model. Token exclusion needs only
--- the former. Existing provenance machinery explains later available tokens;
--- it never consumes the old token or forbids fresh authorized signatures.
+-- For the two spends being compared, RelevantRequestBinding requires equal
+-- nonces when the keys and encodings match. That suffices to distinguish the
+-- symbolic tokens. Ruling out reuse of signature bytes also requires
+-- SignatureTokenInterpretation: equal signature material under the same key
+-- must imply equal encodings.
+-- The old token is not consumed, and fresh authorized signatures may exist.
 -- Scope: local source/runtime execution, not ledger adoption or unforgeability.
 -- Proofs: GrantReplayProof. The source encoding is FullAccountSignatureBinding.
 module Passport.GrantReplayProperties (P : Primitives) (address : Value) where
@@ -64,14 +65,13 @@ module SymbolicReplay (ownership : Key → Signing.Ownership) where
   open Symbolic ownership
   private module Q = Proof.SymbolicReplay ownership
 
-  historical-token-replay-excluded : ∀ {s first later final} (old : Spend s first)
-    (trace : Runs.Trace first later) (next : Spend later final) → SameIssuance old trace next →
-    RelevantRequestBinding (Spend.signingKey old) (Spend.request old) (Spend.signingKey next) (Spend.request next) →
-    token (Spend.signingKey old) (Spend.request old) ≢ token (Spend.signingKey next) (Spend.request next)
+  historical-token-replay-excluded : ∀ {s first} (old : Spend s first) → HistoricalTokenExclusion ownership old
   historical-token-replay-excluded = Q.historical-token-replay-excluded
 
-  -- IssuedAgreement is trace-scoped nonce-view agreement for actual honest
-  -- signing occurrences with this digest, not global encoding injectivity.
+  -- Given a source encoding, an available token and IssuedAgreement for the
+  -- supplied trace, either the key is attacker-controlled or an approved
+  -- honest signing issued the token. In the honest branch, the signed nonce
+  -- matches the spend's nonce; the whole request need not match.
   later-token-provenance : ∀ {s t knowledge} (next : Spend s t) →
     (trace : Signatures.Trace Signatures.initial knowledge) →
     (d : Value) → encode (Spend.signingKey next) (Spend.request next) ≡ just d →

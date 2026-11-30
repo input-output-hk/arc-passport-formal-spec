@@ -29,7 +29,8 @@ module Proof = Implementation P address
 
 -- Grant exclusion -----------------------------------------------------------
 
--- No source-live grant whose epoch was already stale at the earlier state.
+-- LiveGrant requires the grant record's epoch and generation to match the state's
+-- counters. A record with stale counters can still be stored, but is no longer live.
 stale-epoch-excluded : ∀ {s t c ctx ga g} → Runs.History s → Runs.Trace s t →
   number (grantEpoch g) < counterValue "device_epoch" s → LiveGrant c ctx ga t g → ⊥
 stale-epoch-excluded = Proof.rooted-stale-epoch-excluded
@@ -82,10 +83,9 @@ post-recovery-device-origin : ∀ {s recovered later entry} → Runs.History s �
   (entry ≡ recoverySuccessor event) ⊎ IntroducedIn entry trace
 post-recovery-device-origin = Proof.occurrence-post-recovery-device-origin
 
--- This one opening must differ from the successor and actual later inserted
--- entries. Re-enrolling it, successor reuse, compromised rolling to it, or a
--- relevant collision invalidates separation; accepted-call authorization is
--- not an assumption. In particular no unconditional old-key exclusion is made.
+-- A device call cannot commit if its opening at the later state's epoch and the
+-- presented counter matches neither the recovery successor nor any actual later
+-- introduction. This excludes the computed entry without banning the key.
 protected-device-excluded : ∀ {s recovered later c op after} → Runs.History s →
   (recovery : CommittedOccurrence s recovered) → Resolved recovery Runtime.finaliseRecovery →
   (trace : Runs.Trace recovered later) →
@@ -106,7 +106,8 @@ post-recovery-epoch : ∀ {s recovered later} → Runs.History s →
   Runs.Trace recovered later → counterValue "device_epoch" s < counterValue "device_epoch" later
 post-recovery-epoch = Proof.occurrence-post-recovery-epoch
 
--- Every committed device call strictly advances the nonce, including at bounds.
+-- A committed device call strictly advances the nonce. A call refused at the
+-- bound does not commit.
 post-device-nonce : ∀ {c op s t later} → Runs.History s →
   (event : CommittedOccurrence s t) → Resolved event (Runtime.device c op) →
   Runs.Trace t later → counterValue "auth_nonce" s < counterValue "auth_nonce" later
