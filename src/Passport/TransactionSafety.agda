@@ -24,11 +24,11 @@ open import Data.Nat.Base using (_+_; _≤_)
 open import Data.Product.Base using (Σ; _×_)
 import Passport.AccountSecurity P address ownership as Security
 open import Passport.AccountLifecycle P
+open import Passport.AccountOccurrence P address
 open import Passport.GrantEffects P using (issuanceOf)
 import Passport.GrantReplay P address as Replay
 open import Passport.GrantSpending P
 open Histories address
-open import Passport.RevocationExclusion P address hiding (module Runs)
 open import Relation.Binary.PropositionalEquality using (_≡_; _≢_)
 open import Relation.Nullary using (¬_)
 
@@ -66,18 +66,6 @@ HistoricalTokenExclusion {t = t} old = ∀ {later final} (trace : Runs.Trace t l
   Binding.Symbolic.token ownership (Replay.Spend.signingKey old) (Replay.Spend.request old) ≢
     Binding.Symbolic.token ownership (Replay.Spend.signingKey next) (Replay.Spend.request next)
 
--- The replay vocabulary uses the same ABI split under a separate source name.
-replaySpend : ∀ {s t} (event : CommittedOccurrence s t) c op → Withdrawal op →
-  Resolved event (Runtime.grant c op) →
-  GrantFinalState c op (occurrenceContext event)
-    (Security.grantAuthorisation c op (occurrenceArguments event)) (take 3 (occurrenceArguments event)) s t →
-  Replay.Spend s t
-replaySpend event c .withdrawUnshielded unshieldedWithdrawal resolved final =
-  record { curve = c ; operation = withdrawUnshielded ; event = event ; resolved = resolved ; finalState = final }
-replaySpend event c .withdrawShielded shieldedWithdrawal resolved final =
-  record { curve = c ; operation = withdrawShielded ; event = event ; resolved = resolved ; finalState = final }
-replaySpend event c .withdrawToContract contractWithdrawal resolved final =
-  record { curve = c ; operation = withdrawToContract ; event = event ; resolved = resolved ; finalState = final }
 
 module _ {s t} (h : Runs.History s) (event : CommittedOccurrence s t)
   (policy : Scope.IntendedPolicy) where
@@ -92,11 +80,11 @@ module _ {s t} (h : Runs.History s) (event : CommittedOccurrence s t)
   -- to a grant. They supply concrete openings, never a safety certificate.
   IntendedOpening : Set
   IntendedOpening = ∀ c op → Resolved event (Runtime.grant c op) →
-    Scope.IntendedGrant c ctx (Security.grantAuthorisation c op xs) s policy
+    Scope.IntendedGrant c ctx (Runtime.parseGrantAuth c op xs) s policy
 
   ScopeAgreement : Set
   ScopeAgreement = ∀ c op → Resolved event (Runtime.grant c op) →
-    Scope.RelevantOpeningsAgree op ctx (Security.grantAuthorisation c op xs) (take 3 xs) policy
+    Scope.RelevantOpeningsAgree op ctx (Runtime.parseGrantAuth c op xs) (take 3 xs) policy
 
   SpendAgreement : Set
   SpendAgreement = ∀ c op → Resolved event (Runtime.grant c op) →
@@ -109,13 +97,14 @@ module _ {s t} (h : Runs.History s) (event : CommittedOccurrence s t)
       Security.Encodes (Security.calledRequest evidence) (Binding.signedDigest checked) →
       ConsumedCredentials evidence → SafeWithdrawal (Security.calledRequest evidence)
     grantWithdrawal : ∀ c op → (withdrawal : Withdrawal op) → (resolved : Resolved event (Runtime.grant c op)) →
-      (final : GrantFinalState c op ctx (Security.grantAuthorisation c op xs) (take 3 xs) s t) →
-      (checked : Binding.Verified c (authorisation (Security.grantAuthorisation c op xs))
+      (final : GrantFinalState c op ctx (Runtime.parseGrantAuth c op xs) (take 3 xs) s t) →
+      (checked : Binding.Verified c (authorisation (Runtime.parseGrantAuth c op xs))
         (GrantCallEvidence.challengeValue (GrantFinalState.callEvidence final))) →
       Security.Encodes (Security.grantedRequest (GrantFinalState.callEvidence final)) (Binding.signedDigest checked) →
-      Scope.SemanticScope op ctx (Security.grantAuthorisation c op xs) (take 3 xs) policy →
+      Scope.SemanticScope op ctx (Runtime.parseGrantAuth c op xs) (take 3 xs) policy →
       HistoricalCap h (GrantFinalState.callEvidence final) →
-      HistoricalTokenExclusion (replaySpend event c op withdrawal resolved final) →
+      HistoricalTokenExclusion
+        (record { curve = c ; operation = op ; event = event ; resolved = resolved ; finalState = final }) →
       SafeWithdrawal (Security.grantedRequest (GrantFinalState.callEvidence final))
 
   record TransactionSafety : Set where

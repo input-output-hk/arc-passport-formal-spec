@@ -3,7 +3,7 @@
 open import Conformance.FullAccountTypes using (Primitives; Value)
 
 -- Runtime-history revocation/recovery exclusion for one deployed account.
--- Definitions: RevocationExclusion. Proofs and source-guard extraction:
+-- Definitions: RevocationExclusion and AccountOccurrence. Proofs:
 -- RevocationExclusionProof. Every occurrence below is an actual committed
 -- dispatcher transition; Resolved uses the source entrypoint table.
 -- Reissuance and re-enrolment are legitimate, explicitly tracked boundaries.
@@ -21,6 +21,7 @@ open import Data.Empty using (⊥)
 open import Data.Nat.Base using (_<_; _≤_)
 open import Data.Sum.Base using (_⊎_)
 open import Relation.Binary.PropositionalEquality using (_≡_)
+open import Passport.AccountOccurrence P address
 open import Passport.RevocationExclusion P address
 import Passport.RevocationExclusionProof as Implementation
 

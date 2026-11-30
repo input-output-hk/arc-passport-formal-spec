@@ -22,7 +22,7 @@ import Midnight.ContractDSL.Lifecycle as Generic
 import Passport.Account as Account
 open import Passport.AccountLifecycle P
 open import Passport.GrantEffects P
-open import Passport.GrantSpending P using (parseGrantAuth)
+open Model.AccountSemantics P using (parseGrantAuth)
 open import Relation.Binary.PropositionalEquality using (_≡_)
 
 module Semantics = Model.AccountSemantics P

@@ -37,6 +37,7 @@ import Conformance.FullAccountGrantSecurityProof as GrantProof
 import Conformance.FullAccountRecoverySecurity as Recovery
 import Passport.Account as Account
 open import Passport.AccountLifecycle P hiding (run)
+open import Passport.AccountOccurrence P address
 open import Passport.RevocationExclusion P address
 import Passport.AccountSecurity as Security
 import Passport.AccountSecurityProof as SecurityProof
@@ -245,11 +246,11 @@ execute-grant-frame : ∀ k c op ctx xs → Withdrawal op →
   stringEqual k "unshielded_balances" ≡ false → stringEqual k "inbox" ≡ false →
   stringEqual k "inbox_count" ≡ false → Preserves k (Semantics.execute (Semantics.grant c op) ctx xs)
 execute-grant-frame k c withdrawUnshielded ctx xs unshieldedWithdrawal =
-  grant-frame k c withdrawUnshielded ctx (S.grantAuthorisation c withdrawUnshielded xs) (take 3 xs) unshieldedWithdrawal
+  grant-frame k c withdrawUnshielded ctx (Semantics.parseGrantAuth c withdrawUnshielded xs) (take 3 xs) unshieldedWithdrawal
 execute-grant-frame k c withdrawShielded ctx xs shieldedWithdrawal =
-  grant-frame k c withdrawShielded ctx (S.grantAuthorisation c withdrawShielded xs) (take 3 xs) shieldedWithdrawal
+  grant-frame k c withdrawShielded ctx (Semantics.parseGrantAuth c withdrawShielded xs) (take 3 xs) shieldedWithdrawal
 execute-grant-frame k c withdrawToContract ctx xs contractWithdrawal =
-  grant-frame k c withdrawToContract ctx (S.grantAuthorisation c withdrawToContract xs) (take 3 xs) contractWithdrawal
+  grant-frame k c withdrawToContract ctx (Semantics.parseGrantAuth c withdrawToContract xs) (take 3 xs) contractWithdrawal
 
 not-listed : ∀ {label labels} → All (λ k → stringEqual label k ≡ false) labels → label ∉ labels
 not-listed [] ()

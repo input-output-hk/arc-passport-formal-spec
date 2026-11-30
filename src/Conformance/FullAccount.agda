@@ -271,6 +271,12 @@ module AccountSemantics (P : Primitives) where
       (get 0 xs) (number (get 1 xs)) (get 2 xs) (get 3 xs) (get 4 xs)
       (number (get 5 xs)) (number (get 6 xs)) change encryption
 
+  -- Spend arguments occupy the first three slots; shielded calls additionally
+  -- carry the change entry and encryption key before the authentication suffix.
+  parseGrantAuth : Curve → Operation → List Value → GrantAuth
+  parseGrantAuth c withdrawUnshielded xs = parseGrant c (drop 3 xs) none none
+  parseGrantAuth c _ xs = parseGrant c (drop 5 xs) (get 3 xs) (get 4 xs)
+
   needsCoin : Entrypoint → Bool
   needsCoin (device _ op) = shielded op
   needsCoin (grant _ op) = shielded op
@@ -311,10 +317,8 @@ module AccountSemantics (P : Primitives) where
     in accepted unit initial (map (λ k → writeCell k (cell k initial)) constructorAssignments)
   execute (activation c) ctx xs = activate c ctx (parseActivation c xs) (get 1 xs)
   execute (device c op) ctx xs = deviceCall c op ctx xs
-  execute (grant c withdrawUnshielded) ctx xs =
-    grantCall c withdrawUnshielded ctx (parseGrant c (drop 3 xs) none none) (take 3 xs)
   execute (grant c op) ctx xs =
-    grantCall c op ctx (parseGrant c (drop 5 xs) (get 3 xs) (get 4 xs)) (take 3 xs)
+    grantCall c op ctx (parseGrantAuth c op xs) (take 3 xs)
   execute depositPublic ctx xs = do
     emit (receiveUnshielded (get 0 xs) (number (get 1 xs)))
     credit (get 0 xs) (number (get 1 xs))

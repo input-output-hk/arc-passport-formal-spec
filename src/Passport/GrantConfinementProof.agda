@@ -27,7 +27,7 @@ open import Passport.AccountLifecycle P hiding (run)
 open import Passport.GrantConfinement P address
 open import Passport.GrantEffects P
 import Passport.GrantEffectsProof P as Effects
-open import Passport.GrantSpending P using (parseGrantAuth)
+open Model.AccountSemantics P using (parseGrantAuth)
 
 private
   settlement-frame : ∀ k → Protected k → ∀ {ga s id g spent t} → Settlement ga s id g spent t →
@@ -152,21 +152,11 @@ private
       (accepted-branch (Model.validContext ctx)
         (accepted-branch (Model.validArguments (Semantics.schema (Semantics.grant c op)) xs) ok)))
 
-  execute-confinement : ∀ c op ctx xs → Withdrawal op → ∀ {s v t} →
-    Run (Semantics.execute (Semantics.grant c op) ctx xs) s v t →
-    Confinement c op ctx (parseGrantAuth c op xs) (take 3 xs) s t
-  execute-confinement c .withdrawUnshielded ctx xs unshieldedWithdrawal =
-    source-confinement c withdrawUnshielded ctx (parseGrantAuth c withdrawUnshielded xs) (take 3 xs) unshieldedWithdrawal
-  execute-confinement c .withdrawShielded ctx xs shieldedWithdrawal =
-    source-confinement c withdrawShielded ctx (parseGrantAuth c withdrawShielded xs) (take 3 xs) shieldedWithdrawal
-  execute-confinement c .withdrawToContract ctx xs contractWithdrawal =
-    source-confinement c withdrawToContract ctx (parseGrantAuth c withdrawToContract xs) (take 3 xs) contractWithdrawal
-
 runtime-confinement : ∀ {s t} (step : Runs.Step s t) c op → Withdrawal op → ∀ {v es} →
   Runs.Step.outcome step ≡ Account.committed v es →
   resolve (Runs.Step.call step) ≡ just (Semantics.grant c op) → RuntimeConfinement step c op
 runtime-confinement {s} step c op w refl found =
-  execute-confinement c op (stepContext step) (stepArguments step) w
+  source-confinement c op (stepContext step) (parseGrantAuth c op (stepArguments step)) (take 3 (stepArguments step)) w
     (run _ (checked-execute c op (stepContext step) (stepArguments step) s
       (trans (sym (dispatch-via (stepContext step) (Runs.Step.call step) s found))
         (committed s _ (Account.execution (Runs.Step.executed step))))))

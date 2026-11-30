@@ -25,6 +25,7 @@ open import Data.Nat.Base using (_<_)
 open import Data.Product.Base using (Σ; _×_)
 open import Data.Sum.Base using (_⊎_)
 import Midnight.ContractDSL.SymbolicSigning as Signing
+open import Passport.AccountOccurrence P address
 open import Passport.GrantReplay P address
 import Passport.GrantReplayProof P address as Proof
 open import Passport.RevocationExclusion P address

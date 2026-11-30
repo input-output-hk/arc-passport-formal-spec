@@ -28,10 +28,10 @@ module Runtime = Account.AccountSemantics P
 -- validation. All three withdrawals and all three schemes are quantified.
 runtime-grant-scope : ∀ c op ctx xs → Withdrawal op → ∀ {s v t es p} →
   Runtime.checked (Runtime.grant c op) ctx xs s ≡ accepted v t es →
-  IntendedGrant c ctx (runtimeGrantAuth c op xs) s p →
-  RelevantOpeningsAgree op ctx (runtimeGrantAuth c op xs) (take 3 xs) p →
-  GrantCallEvidence c op ctx (runtimeGrantAuth c op xs) (take 3 xs) s ×
-  SemanticScope op ctx (runtimeGrantAuth c op xs) (take 3 xs) p
+  IntendedGrant c ctx (Runtime.parseGrantAuth c op xs) s p →
+  RelevantOpeningsAgree op ctx (Runtime.parseGrantAuth c op xs) (take 3 xs) p →
+  GrantCallEvidence c op ctx (Runtime.parseGrantAuth c op xs) (take 3 xs) s ×
+  SemanticScope op ctx (Runtime.parseGrantAuth c op xs) (take 3 xs) p
 runtime-grant-scope = Proof.runtime-grant-scope
 
 -- Useful conjunction: all operational guard/settlement evidence remains

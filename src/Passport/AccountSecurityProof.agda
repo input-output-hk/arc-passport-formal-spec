@@ -248,22 +248,6 @@ private
   signed-resolved s env call found = cong (maybe′ (λ e → entrypointRequests e
     (executionContext address env) (arguments (RuntimeCall.request call)) s) []) found
 
-  -- execute's two grant clauses, as one equation for every operation.
-  execute-grant : ∀ c op ctx xs s →
-    execute (grant c op) ctx xs s ≡ grantCall c op ctx (grantAuthorisation c op xs) (take 3 xs) s
-  execute-grant c withdrawUnshielded ctx xs s = refl
-  execute-grant c withdrawShielded ctx xs s = refl
-  execute-grant c withdrawToContract ctx xs s = refl
-  execute-grant c appendInbox ctx xs s = refl
-  execute-grant c rotateEncKey ctx xs s = refl
-  execute-grant c addDevice ctx xs s = refl
-  execute-grant c removeDevice ctx xs s = refl
-  execute-grant c issueGrant ctx xs s = refl
-  execute-grant c revokeGrant ctx xs s = refl
-  execute-grant c revokeAllGrants ctx xs s = refl
-  execute-grant c publishRecovery ctx xs s = refl
-  execute-grant c cancelRecovery ctx xs s = refl
-
   grant-requests : ∀ c op ctx ga ys s {id g h d t₁ t₂ t₃ es₁ es₂ es₃} →
     grantId c ctx ga s ≡ accepted id t₁ es₁ →
     lookup "grants" id s ≡ accepted g t₂ es₂ →
@@ -354,13 +338,13 @@ private
     where
     ctx = executionContext address env
     xs = arguments (RuntimeCall.request call)
-    ga = grantAuthorisation c op xs
+    ga = Semantics.parseGrantAuth c op xs
     ys = take 3 xs
     a = authorisation ga
     spend = resolved-withdrawal (RuntimeCall.request call) (Dispatched.resolved d)
     final : Grant.GrantFinalState c op ctx ga ys before after
     final = GrantFacts.grant-final-state c op ctx ga ys spend
-      (trans (sym (execute-grant c op ctx xs before)) (Dispatched.executed d))
+      (Dispatched.executed d)
     evidence = Grant.GrantFinalState.callEvidence final
     h = Granted.challengeValue evidence
     verification : Succeeded (verify c a h "invalid grant signature") before

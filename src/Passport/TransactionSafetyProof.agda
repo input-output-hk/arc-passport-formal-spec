@@ -32,12 +32,13 @@ open import Data.Product.Base using (Σ; _×_; _,_; proj₁; proj₂)
 import Passport.AccountSecurity P address ownership as Security
 import Passport.AccountSecurityProof P address ownership as SecurityProof
 open import Passport.AccountLifecycle P hiding (run; environment)
+open import Passport.AccountOccurrence P address
+open Runtime using (parseGrantAuth)
 open import Passport.GrantEffects P using (issuanceOf)
 import Passport.GrantReplayProperties P address as ReplayFacts
 open import Passport.GrantSpending P
 import Passport.GrantSpendingProperties P address as SpendingFacts
 open Histories address
-open import Passport.RevocationExclusion P address hiding (module Runs)
 open import Passport.TransactionSafety P address ownership
 open import Relation.Binary.PropositionalEquality
 
@@ -79,13 +80,6 @@ private
       (current ep (subst (λ id → findEpisode id (Book.current (historyBook h)) ≡ just ep) (sym key) found)
         (subst (λ id → Run (grantId c ctx (parseGrantAuth c op xs)) s id s) (sym key) (identified E))) opening
 
-  withdrawal-cap : ∀ {s c op ctx xs} → Withdrawal op → (h : Runs.History s) → HistoryAgreement h →
-    CallAgreement (Runtime.grant c op) ctx xs s (historyBook h) →
-    (E : GrantCallEvidence c op ctx (Security.grantAuthorisation c op xs) (take 3 xs) s) → HistoricalCap h E
-  withdrawal-cap unshieldedWithdrawal = historical-cap
-  withdrawal-cap shieldedWithdrawal = historical-cap
-  withdrawal-cap contractWithdrawal = historical-cap
-
   withdrawal-frame : ∀ {op} → Withdrawal op →
     All.All (λ label → stringEqual "devices" label ≡ false) (Device.bodyWrites op)
   withdrawal-frame unshieldedWithdrawal = refl All.∷ All.[]
@@ -120,8 +114,9 @@ transaction-safety {s} {t} h event policy withdrawal historyAgreed intended scop
     { request = Security.grantedRequest E
     ; classified = grantWithdrawal c op w resolved final checked encoded
         (ScopeFacts.scope-enforced (scoped E) (coinAdmitted E) committed (scopeAgreed c op resolved))
-        (withdrawal-cap w h historyAgreed (spentAgreed c op resolved) E)
-        (ReplayFacts.SymbolicReplay.historical-token-replay-excluded ownership (replaySpend event c op w resolved final))
+        (historical-cap h historyAgreed (spentAgreed c op resolved) E)
+        (ReplayFacts.SymbolicReplay.historical-token-replay-excluded ownership
+          (record { curve = c ; operation = op ; event = event ; resolved = resolved ; finalState = final }))
     ; actualRequest = actual }
     where
     resolved = Security.Dispatched.resolved d

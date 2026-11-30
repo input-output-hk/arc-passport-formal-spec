@@ -26,7 +26,7 @@ module Passport.AccountSecurity (P : Primitives) (address : Value)
   (ownership : SignatureBinding.Key P → Ownership) where
 
 open import Data.Bool.Base using (Bool; true; false)
-open import Data.List.Base using (List; []; _∷_; _++_; drop; map; take)
+open import Data.List.Base using (List; []; _∷_; _++_; map; take)
 open import Data.List.Relation.Unary.All using (All)
 open import Data.Maybe.Base using (Maybe; just; nothing; fromMaybe; maybe′; _>>=_)
 open import Data.Nat.Base using (ℕ; suc; _+_)
@@ -71,11 +71,6 @@ module Runs = Generic.Runs lifecycle address
 -- UnshieldedAccounting.dispatchedAction; none introduces a second dispatch policy.
 resolve : RawCall → Maybe Entrypoint
 resolve call = Semantics.lookupEntrypoint (name call) Semantics.entrypoints
-
--- execute's split of a grant call's arguments (spend arguments are take 3).
-grantAuthorisation : Curve → Operation → List Value → GrantAuth
-grantAuthorisation c withdrawUnshielded xs = Semantics.parseGrant c (drop 3 xs) none none
-grantAuthorisation c _ xs = Semantics.parseGrant c (drop 5 xs) (get 3 xs) (get 4 xs)
 
 -- The answer of a source computation run from state s; refusal gives nothing.
 evaluateFrom : ∀ {A} → M A → State → Maybe A
@@ -181,7 +176,7 @@ recoveryRequests ctx xs s = fromMaybe [] do
 entrypointRequests : Entrypoint → Context → List Value → State → List SignedRequest
 entrypointRequests (device c op) ctx xs s = deviceRequests c op ctx xs s
 entrypointRequests (grant c op) ctx xs s =
-  grantRequests c op ctx (grantAuthorisation c op xs) (take 3 xs) s
+  grantRequests c op ctx (Semantics.parseGrantAuth c op xs) (take 3 xs) s
 entrypointRequests submitRecovery ctx xs s = recoveryRequests ctx xs s
 entrypointRequests _ _ _ _ = []
 
@@ -264,8 +259,8 @@ module _ (env : Environment) (call : RuntimeCall) where
       AcceptedCall before answer after effects (calledRequest evidence ∷ [])
     grantAuthorised : ∀ c op → Dispatched (grant c op) env call before answer after effects →
       Grant.Withdrawal op →
-      (final : Grant.GrantFinalState c op ctx (grantAuthorisation c op xs) (take 3 xs) before after) →
-      (checked : Binding.Verified c (authorisation (grantAuthorisation c op xs))
+      (final : Grant.GrantFinalState c op ctx (Semantics.parseGrantAuth c op xs) (take 3 xs) before after) →
+      (checked : Binding.Verified c (authorisation (Semantics.parseGrantAuth c op xs))
         (Granted.challengeValue (Grant.GrantFinalState.callEvidence final))) →
       Encodes (grantedRequest (Grant.GrantFinalState.callEvidence final)) (Binding.signedDigest checked) →
       AcceptedCall before answer after effects (grantedRequest (Grant.GrantFinalState.callEvidence final) ∷ [])

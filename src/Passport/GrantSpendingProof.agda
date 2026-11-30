@@ -7,7 +7,7 @@ module Passport.GrantSpendingProof (P : Primitives) where
 
 import Conformance.FullAccount as Model
 open Model.AccountSemantics P using (Entrypoint; construct; activation; device; grant;
-  depositPublic; depositPrivate; submitRecovery; finaliseRecovery)
+  depositPublic; depositPrivate; submitRecovery; finaliseRecovery; parseGrantAuth)
 open import Conformance.FullAccountDeviceSecurity P using (DeviceCall; Authorisation; bodyWrites; deviceArguments; deviceCoin)
 open import Conformance.FullAccountBody P
 open import Conformance.FullAccountCrypto P
@@ -289,13 +289,6 @@ private
     observeAccepted (grant c op) ctx xs s t ≡ spendAmount id (amountOf op (Data.List.Base.take 3 xs))
   grant-observed c op ctx xs (run _ executed) rewrite executed = refl
 
-  grant-execution : ∀ c op ctx xs → Withdrawal op → ∀ {s v t} →
-    Run (Model.AccountSemantics.execute P (grant c op) ctx xs) s v t →
-    Run (grantCall c op ctx (parseGrantAuth c op xs) (Data.List.Base.take 3 xs)) s v t
-  grant-execution c withdrawUnshielded ctx xs unshieldedWithdrawal r = r
-  grant-execution c withdrawShielded ctx xs shieldedWithdrawal r = r
-  grant-execution c withdrawToContract ctx xs contractWithdrawal r = r
-
 execute-accounted : ∀ {e} (runtime : RuntimeEntrypoint e) ctx xs {b s v t} →
   Run (Model.AccountSemantics.execute P e ctx xs) s v t →
   CallAgreement e ctx xs s b → Accounted b s →
@@ -313,7 +306,7 @@ execute-accounted (grantEntry c op withdrawal) ctx xs {b} {s} {t = t} r agreemen
       (GrantCallEvidence.identified (SpendMutation.evidence mutation))))
     (spend-accounted c op ctx (parseGrantAuth c op xs) (Data.List.Base.take 3 xs) mutation agreement A)
   where mutation = Effects.spend-mutation c op ctx (parseGrantAuth c op xs) (Data.List.Base.take 3 xs)
-          withdrawal (grant-execution c op ctx xs withdrawal r)
+          withdrawal r
 execute-accounted publicDepositEntry ctx xs r _ A =
   kept-effect-accounted (Effects.execute-effect publicDepositEntry ctx xs r) tt A
 execute-accounted privateDepositEntry ctx xs r _ A =

@@ -9,10 +9,8 @@ module Passport.RevocationExclusion (P : Primitives) (address : Value) where
 
 open import Conformance.FullAccountTypes
 open import Conformance.FullAccountBody P
-open import Conformance.FullAccountDeviceSecurity P using (deviceArguments; deviceAuth)
 open import Data.Bool.Base using (true)
 open import Data.Sum.Base using (_⊎_)
-import Conformance.FullAccount as Model
 open import Conformance.FullAccountExecution
 open import Conformance.FullAccountLayouts
 open import Conformance.FullAccountCrypto P using (Auth; counter; entryAt)
@@ -21,66 +19,21 @@ open import Data.List.Base using (List; []; _∷_)
 open import Data.Maybe.Base using (Maybe; just; nothing)
 open import Data.Nat.Base using (ℕ; _≤_; _<_)
 open import Data.Product.Base using (_×_)
-open import Data.String.Base using (String)
 open import Relation.Binary.PropositionalEquality using (_≡_; _≢_)
 open import Relation.Binary.Construct.Closure.ReflexiveTransitive using (_◅_)
 import Midnight.ContractDSL.Lifecycle as Generic
 open import Passport.AccountLifecycle P hiding (environment)
+open import Passport.AccountOccurrence P address
 import Passport.Account as Account
 import Passport.GrantEffects as GrantEffects
 
 module Runs = Generic.Runs lifecycle address
-module Runtime = Model.AccountSemantics P
 module Effects = GrantEffects P
-
--- The actual source entrypoint table, without signing or ownership parameters.
-resolve : RawCall → Maybe Runtime.Entrypoint
-resolve request = Runtime.lookupEntrypoint (name request) Runtime.entrypoints
-
-callArguments : RuntimeCall → List Value
-callArguments call = arguments (RuntimeCall.request call)
-
-callAuth : Curve → Operation → RuntimeCall → Auth
-callAuth c op call = deviceAuth c op (callArguments call)
-
-nextAuthCounter : Curve → Operation → RuntimeCall → ℕ
-nextAuthCounter c op call = Data.Nat.Base.suc (counter (callAuth c op call))
-
-callIdentifier : Operation → RuntimeCall → Value
-callIdentifier op call = get 0 (deviceArguments op (callArguments call))
-
-
-counterValue : String → State → ℕ
-counterValue label s = number (cell label s)
 
 record CountersAdvance (s t : State) : Set where
   field nonce : counterValue "auth_nonce" s ≤ counterValue "auth_nonce" t
         epoch : counterValue "device_epoch" s ≤ counterValue "device_epoch" t
         generation : counterValue "grant_generation" s ≤ counterValue "grant_generation" t
-
-
--- Occurrences retain an actual committed runtime transition, never just an
--- endpoint record that could have been cleared and subsequently reinstalled.
-record CommittedOccurrence (s t : State) : Set where
-  constructor occurrence
-  field environment : Environment
-        call : RuntimeCall
-        answer : Value
-        effects : List Effect
-        executed : Account.Transition P (executionContext address environment)
-          (RuntimeCall.request call) s (Account.committed answer effects) t
-
-occurrenceContext : ∀ {s t} → CommittedOccurrence s t → Context
-occurrenceContext event = executionContext address (CommittedOccurrence.environment event)
-
-occurrenceArguments : ∀ {s t} → CommittedOccurrence s t → List Value
-occurrenceArguments event = callArguments (CommittedOccurrence.call event)
-
-occurrenceAuth : ∀ {s t} → Curve → Operation → CommittedOccurrence s t → Auth
-occurrenceAuth c op event = callAuth c op (CommittedOccurrence.call event)
-
-Resolved : ∀ {s t} → CommittedOccurrence s t → Runtime.Entrypoint → Set
-Resolved event entrypoint = resolve (RuntimeCall.request (CommittedOccurrence.call event)) ≡ just entrypoint
 
 recoverySuccessor : ∀ {s t} → CommittedOccurrence s t → Value
 recoverySuccessor {s} event = cell "pending_entry" s
