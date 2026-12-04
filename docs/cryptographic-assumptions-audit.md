@@ -33,7 +33,7 @@ secure native cryptography. **Hypothesis** means evidence a caller must supply;
 | Assumption or boundary | Quantifier scope and actual use | Status |
 | --- | --- | --- |
 | `P : Primitives`, and native correspondence | Each theorem is parameterized by one deterministic primitive backend. Hash, point and ECDSA answers are inputs, not security axioms. The [crypto evaluator](../src/Conformance/FullAccountCrypto.agda) constructs typed preimages and calls those primitives. | Source-model boundary. Native typed serialization, admissible keys, primitive implementation and proof/ledger correspondence require separate evidence. |
-| `Verified`, `SchnorrAccepts`, `Encodes` | One successful source check/request. [Binding properties](../src/Conformance/FullAccountSignatureBindingProperties.agda), `verification-evidence`, `authorisation-message`, `recovery-message`, derive the checked arithmetic/digest and exact request encoding. | Source evidence, **not** digest uniqueness, ownership, unforgeability, or consent. Recovery's two keys encode the same submission digest, but have separate tokens. |
+| `Verified`, `SchnorrAccepts`, `Encodes` | One successful source check/request. [Binding properties](../src/Conformance/FullAccountSignatureBindingProperties.agda), `verification-evidence`, `authorisation-message`, `recovery-message`, derive the checked arithmetic/digest and exact request encoding. | Source evidence, **not** digest uniqueness, ownership, unforgeability, or consent. Recovery checks one request in two roles. If the keys coincide, the token values coincide; independent issuances are not required. |
 | `ownership`, `Permitted`, empty `initial` | One fixed key-ownership map; every signing event in an initial-rooted [symbolic trace](../src/Midnight/ContractDSL/SymbolicSigning.lagda.md) obeys its constructor rule. `approve` is an honest-party input; `honestSign` needs prior approval; `attackerSign` needs initial attacker ownership or compromise. | Interpretation. Valid/non-adversarial key generation, authentic approval events and an honest signer are not established by native verification. Compromise is permanent; approvals and tokens persist. |
 | `Available` / joint invocation token requirement | Each request retained by the verification gates of [AccountSecurity.requiredTokens](../src/Passport/AccountSecurity.agda) must already have its exact `(key, encode request)` token available at that invocation. [Joint.invocation](../src/Midnight/ContractDSL/AdversarialLifecycle.lagda.md) enforces this for attempts, including refusals. | Interpretation, not extracted from signature bytes. Invalid checks require no token. An accepted call alone does not supply availability. |
 | `IssuedAgreement view trace k d r` | For **every actual `honestSign k r′` occurrence** in this trace whose encoding equals `just d`, `view r′ = view r`. It does not quantify over all possible colliding requests. [Binding.request-provenance](../src/Conformance/FullAccountSignatureBindingProof.agda) applies it to the issuance furnished by symbolic provenance. | Explicit hypothesis. Identity view gives whole-request agreement; nonce view gives only nonce agreement. `encode` is not assumed injective. |
@@ -117,6 +117,13 @@ For a prime-order nonidentity key, fixed `(R,S)` determines the challenge
 The same arithmetic issue applies to recovery co-signatures. Restricting both
 hash integers below `q` would remove this alias for valid subgroup keys; honest
 signer grinding alone does not restrict all verifying adversarial requests.
+
+**Recovery co-signing.** The current recovery key and successor device key
+authorize the same request; the replacement recovery key is a signed field,
+not a third signer. The [symbolic approval results in this checkout](../src/Passport/RecoveryApprovalProperties.agda)
+postdate the pinned audit and require a history governed by a consent policy. The [wallet signer](https://github.com/midnightntwrk/passport/blob/fc19e471536febb2133f20e817847251622dcdf5/contract/src/wallet/recovery-gate.ts#L79-L147)
+computes responses for the shared challenge; that calculation is not evidence
+of consent. Equal signing keys need not represent independent approvals.
 
 **k256 and p256 ECDSA.** The native verifier reduces the big-endian digest modulo
 curve order `n`. Thus digests `1` and `1+n` share one verification equation.

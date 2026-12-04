@@ -34,10 +34,26 @@ import Midnight.Passport.Semantics
 import Passport.Account
 ```
 
+`SpendEffect.JournalShape` describes the ordered receipts, payments and change for each operation. `SpendEffectEvidence` connects that journal to signed operands. `SpendSafety` locates the call in a history of signing and contract execution.
+
+```agda
+import Passport.SpendEffect
+import Passport.SpendEffectEvidence
+import Passport.SpendSafety
+```
+
 `AccountRecovery.Chain.admit` checks a certified recovery journal after bootstrap. Replay uses the ledger state at submission, which may differ from the build view.
 
 ```agda
 import Passport.AccountRecovery
+```
+
+`RecoveryIntent` separates approved recovery fields from signer-supplied commitments and a grind nonce. `RecoveryApproval` tracks that consent alongside contract calls. `RecoveryVeto` specifies the signing capabilities a live device needs to construct a cancellation. These are signer policies and capabilities, not extra contract checks.
+
+```agda
+import Passport.RecoveryIntent
+import Passport.RecoveryApproval
+import Passport.RecoveryVeto
 ```
 
 `AccountCustody.receive` checks each reported outcome against the abstract finalized ledger. `AccountCustodyArchitecture` uses the ledger state to answer balance queries.
@@ -47,16 +63,32 @@ import Passport.AccountCustody
 import Passport.AccountCustodyArchitecture
 ```
 
+`MovementAccounting` records individual transfers and fees from a finalized ledger history. `SnapshotReport` uses those records to answer for an account and asset at a particular point in that history.
+`SnapshotSync` models a client scanning that history; `HoldingsFrame` separates
+account administration from value transfers and fees.
+
+```agda
+import Passport.MovementAccounting
+import Passport.SnapshotReport
+import Passport.SnapshotSync
+import Passport.HoldingsFrame
+```
+
 <a name="properties"></a>
 
 ## Properties
 
 ### Transaction safety
 
-For each withdrawal committed in a local history from deployment, the theorem identifies the device or grant authorization and the signed request. With the required opening agreements, grant spending stays within the issuance cap; native ledger adoption remains unproved.
+Start with a declared debit in a committed call’s journal. The dispatcher checks the transfer against a live device entry or an active grant identifier. This identifies the credential presented, not the person the owner intended to enroll. Interpreting grant scope requires an intended policy opening and agreement on the relevant openings; the cumulative issuance cap also requires agreement on historical and current spent openings.
+
+Two committed device calls in the same deployment-rooted history have different signed nonces, even with other calls or refusals between them. Separating their symbolic tokens additionally requires binding of the two relevant requests.
 
 ```agda
 import Passport.TransactionSafetyProperties
+import Passport.SpendEffectProperties
+import Passport.DeviceReplayProperties
+import Passport.SpendSafetyProperties
 ```
 
 ### Who authorized a call?
@@ -79,7 +111,22 @@ import Passport.GrantConfinementProperties
 import Passport.DeviceRemovalProperties
 import Passport.RevocationExclusionProperties
 import Passport.AccountRecoveryOccurrenceProperties
+import Passport.RecoverySubmissionProperties
+import Passport.RecoveryIntentProperties
+import Passport.RecoveryCancellationProperties
+import Passport.RecoveryApprovalProperties
+import Passport.RecoveryVetoProperties
 ```
+
+For [P5′ recovery authorization](../docs/security-properties.md#p5--recovery-driven-authority-replacement)
+([proof inventory](../docs/proof-status-report.md#recovery-submission-and-finalisation)),
+one request is checked in two roles: current recovery key and successor device
+key. They need not be distinct. In a governed history with matching signed
+intents, either the key was attacker-controlled at submission or an earlier
+honest signing had the consent its role policy requires. A shared key alone
+does not establish two consents. A ready live device with the required signing
+capability can construct a cancellation. The local dispatcher clears the pending record
+without a deadline test; this does not give a veto priority over finalisation.
 
 ### Balances and permissionless calls
 
@@ -97,6 +144,19 @@ The abstract finalized ledger accounts for transfers and fees and rejects previo
 ```agda
 import Passport.FinalizedLedgerProperties
 import Passport.AccountCustodyArchitectureProperties
+```
+
+### Snapshot reports and movement integrity
+
+A complete report is exact at its named snapshot; a lower bound requires coverage of relevant debits, including fees. Given persistent data access and recurring poll and publish service, the scanner eventually publishes a report including each finalized movement for the queried account and asset. It need not keep up with a growing tip.
+
+Local administrative calls preserve the stored unshielded balances and declare no asset movements. Separately, a balance change in the abstract ledger requires a positive posting for the same account and asset, which may be a fee.
+
+```agda
+import Passport.MovementAccountingProperties
+import Passport.SnapshotReportProperties
+import Passport.SnapshotSyncProperties
+import Passport.HoldingsFrameProperties
 ```
 
 ### Execution and representation
@@ -133,4 +193,7 @@ import Midnight.ContractDSL.Storage.Properties
 import Conformance.Wire
 import Conformance.VMWire
 import Passport.AccountCustodyExamples
+import Passport.MovementAccountingExamples
+import Passport.SnapshotReportExamples
+import Passport.SnapshotSyncExamples
 ```
