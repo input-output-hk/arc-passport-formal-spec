@@ -8,14 +8,45 @@ proposed formal statements and their assumptions. The
 
 ## Assurance and modelling status
 
-The Agda-like blocks below are **schematic**, not compiled definitions or proofs.
-Unless noted otherwise, these properties remain proposed obligations.
+Maturity applies to the **exact claim**. The Agda-like blocks below are sketches;
+a theorem about a local call or an abstract ledger does not prove a promise
+about the whole system.
 
-The [status report](proof-status-report.md#custody-and-architecture-preservation-of-value)
-separates the abstract finalized-ledger/custody architecture theorem from
-[local source authorization](proof-status-report.md#composed-local-transaction-safety)
-and [earlier recovery admission](proof-status-report.md#earlier-corrected-recovery-admission).
-Their conditional results do not establish the proposed implementation promises.
+| Status | Evidence required |
+|---|---|
+| **Proposed** | A requirement or sketch; no checked Agda statement of the full claim. |
+| **Stated** | Agda typechecks the statement, but there is no proof of it. |
+| **Reduced** | An Agda theorem derives the claim from explicit obligations that remain to be discharged for the intended model. |
+| **Instantiated** | The theorem applies to a named model, with the reduction obligations discharged at that boundary. This does not imply the running implementation matches the model. |
+| **Cryptographic** | A security proof connects the claim to concrete schemes under stated adversary and hardness assumptions; a symbolic token or a passing test does not suffice. |
+
+**Read the status with its scope.** The full system properties and hazards below
+remain **Proposed**. The table leads with what has been proved or refuted for
+each one. P5′, P11 and P12 cite the separately published [model proofs at `0acf6e0`][proofs]; those links do not depend on
+merging that branch. The later sections describe the goals and the evidence
+in this checkout. No entry establishes a cryptographic guarantee.
+
+| Property or hazard | Strongest result | What it does not establish |
+|---|---|---|
+| P5′ · Recovery-driven authority replacement | **Instantiated — local enactment:** [finalisation enacts the actual pending submission](../src/Passport/AccountRecoveryOccurrenceProperties.agda#L32-L39) once its deadline is reached. **Reduced — consent and veto:** [governed signing][approval] traces each role to attacker control or the earlier consent required by policy under intent agreement; a [ready live device][veto] can construct a committing cancellation. | Two roles need not mean two keys or two people. A constructible veto need not win the race. |
+| P11 · Transaction safety | **Instantiated — local spend:** a [declared debit in a joint history][spend] identifies the transfer, live device entry or active grant identifier, and origin of the symbolic token at the spend. [Shielded payment plus change equals the consumed value][payment]. **Reduced — semantic authorization:** tracing an honest signature to the exact request, interpreting grant scope and bounding cumulative spending require the respective agreements. | Membership does not identify the intended signer. Nonce separation covers ordered committed device calls and grant spends within one issuance, not arbitrary reissuance; I‑11.4 unforgeability is open. |
+| P12 · Snapshot-aware value integrity | **Instantiated — reference ledger and reporter:** [complete reports are exact at their prefix; certified lower bounds do not overstate it][report]. [Administrative calls preserve the unshielded map and declare no movements; separately, a ledger balance change requires a positive posting at that key][frame]. **Reduced — scanner progress:** given persistent access to every finalized position and recurring poll/publish service, [each relevant movement eventually appears and stays in later reports][sync]. After the ledger stops changing, the scanner publishes the exact final prefix, even with no new movement. | No latest-tip or selective-view guarantee. The local and ledger theorems do not identify their executions; naming and upgrades are not modeled. |
+| P13 · Recoverability and funds availability | **Proposed; counterexample to change binding.** [Native execution accepts an authorized grant withdrawal with a wrong change description or wrong encryption key](proof-status-report.md#signed-ciphertext-need-not-describe-the-change). The device path [records change in a later transaction](proof-status-report.md#device-change-recording-has-a-transaction-gap). | Preserving authority records does not make the remaining coins recoverable after device loss. Neither crash recovery nor eventual spending is proved. |
+| P14 · Private proving and bounded leakage | **Proposed for Passport.** In a narrower DSL experiment, **Instantiated:** [two secure histories are indistinguishable with ideal resources](../src/Midnight/ContractDSL/Privacy.agda#L381-L385); the [insecure histories fail the same predicate](../src/Midnight/ContractDSL/PrivacySmoke.agda#L126-L131). | Those histories are not Passport proving requests. There is no leakage budget and simulator for the actual prover and combined observers. |
+| P15 · Guardian deniability and bounded leakage | **Proposed.** The [modeled recovery gate](../src/Conformance/FullAccountRecoverySecurityProperties.agda#L24-L31) verifies recovery and successor signatures, not guardian identities or the share exchange. | Absence of a roster check is not indistinguishability of chain histories or a bound on what guardians learn. |
+| P16 · Upgrade safety | **Proposed.** [The checked account has fixed code](proof-status-report.md#upgrade-safety); no modeled upgrade relates a pre-upgrade state to a post-upgrade state. | No preservation theorem across versions for device capability, holdings or identity answers. |
+| Outsider griefing (`NonGriefability`) | **Instantiated — restricted outsider traces:** [enrolled entries and stored authority survive, and each successful deposit costs exactly one round](../src/Passport/OutsiderPreservationProperties.agda#L23-L38). | Non-corruption is not continued availability: deposits consume finite capacity. |
+| Noncanonical deployment (`DeploymentAuthenticity`) | **Proposed.** The [account history](../src/Passport/AccountLifecycle.agda) starts from the modeled deployment and follows that dispatcher. | Starting from known code is not an authenticity check when attaching to an existing address. |
+| Ledger reorganization | **Proposed.** [Accounting and replay exclusion](../src/Passport/FinalizedLedgerProperties.agda) apply to a finalized history. | Finality is an input boundary; the theorems do not compare forks or cover rollback. |
+
+[proofs]: https://github.com/input-output-hk/arc-passport-formal-spec/tree/0acf6e08a2967ab1d903b069bc494830a1a4f32a
+[approval]: https://github.com/input-output-hk/arc-passport-formal-spec/blob/0acf6e08a2967ab1d903b069bc494830a1a4f32a/src/Passport/RecoveryApprovalProperties.agda
+[veto]: https://github.com/input-output-hk/arc-passport-formal-spec/blob/0acf6e08a2967ab1d903b069bc494830a1a4f32a/src/Passport/RecoveryVetoProperties.agda
+[spend]: https://github.com/input-output-hk/arc-passport-formal-spec/blob/0acf6e08a2967ab1d903b069bc494830a1a4f32a/src/Passport/SpendSafetyProperties.agda
+[payment]: https://github.com/input-output-hk/arc-passport-formal-spec/blob/0acf6e08a2967ab1d903b069bc494830a1a4f32a/src/Passport/SpendEffectProperties.agda
+[report]: https://github.com/input-output-hk/arc-passport-formal-spec/blob/0acf6e08a2967ab1d903b069bc494830a1a4f32a/src/Passport/SnapshotReportProperties.agda
+[frame]: https://github.com/input-output-hk/arc-passport-formal-spec/blob/0acf6e08a2967ab1d903b069bc494830a1a4f32a/src/Passport/HoldingsFrameProperties.agda
+[sync]: https://github.com/input-output-hk/arc-passport-formal-spec/blob/0acf6e08a2967ab1d903b069bc494830a1a4f32a/src/Passport/SnapshotSyncProperties.agda
 
 In the proposed UC statements, `≤UC` means simulator existence against an ideal
 functionality with an explicit permitted-leakage port.
