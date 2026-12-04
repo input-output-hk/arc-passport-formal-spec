@@ -63,6 +63,7 @@ private
   ... | true with GrantProof.equal-sound id (episodeKey ep) same | just-injective found
   ... | refl | refl = ep , refl , refl , O
 
+module _ where
   historical-cap : ∀ {s c op ctx xs} (h : Runs.History s) → HistoryAgreement h →
     CallAgreement (Runtime.grant c op) ctx xs s (historyBook h) →
     (E : GrantCallEvidence c op ctx (parseGrantAuth c op xs) (Runtime.grantArguments xs) s) → HistoricalCap h E
