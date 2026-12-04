@@ -30,39 +30,55 @@ quorum: the chain checks cryptographic authority, not your personal consent.
 This is P5's safety counterpart, not a requirement to invoke recovery for
 ordinary live-device-authorised encryption-key rotation.
 
-Submission must verify the **current recovery authority** and proof of
-successor-key possession, bound to the account, successor device key, successor
-recovery authority, current epoch/authorisation nonce, and signed time bound.
-Finalisation is permissionless enactment of that pending record after the veto
-window, provided it has not been cancelled. It requires no fresh signature.
+The obligations apply to one identified deployment, in finalized application
+order. Submission must verify the **current recovery key** and the proposed
+successor **device** key over the same account-bound request, including the
+replacement recovery key, checked next epoch, current authorization nonce and
+signed upper time bound. These are two roles, not necessarily distinct parties;
+the replacement recovery key does not co-sign. The deadline is the signed upper
+bound plus the configured veto window, not the submission time plus the window.
 
-The full obligation below is schematic; the narrower checked subset is listed
-separately.
+The full obligations are schematic; they are not Agda theorems about Midnight:
 
-```agda
-RecoverySafety = ∀ {s} (t : Trace M s₀ s) {r} →
-  FinalisesRecovery r t →
-    AuthorisedSubmission r t
-  × BoundToAccountSuccessorRecoveryStateTime r t
-  × VetoWindowElapsed r t × UncancelledPending r t
+```text
+I-5′.1  For each applied submission (including one never finalised):
+        both roles authorize that request in its predecessor state;
+        application time ≤ signed upper bound; it installs that pending record.
+I-5′.2  For each applied finalisation:
+        it enacts an actual, still-pending submission of this account;
+        application time ≥ that submission’s deadline. No fresh signature.
+Veto    A ready live device can construct a valid cancellation while pending.
+        If cancellation takes effect first, that submission cannot be enacted.
 ```
 
-These are the two obligations corresponding to **I-5′.1** (submission) and
-**I-5′.2** (finalisation). The chain cannot certify an off-chain guardian
+Finalisation becomes eligible at equality; it does not gain priority.
+Cancellation itself has no deadline check. Construction is not inclusion:
+neither an honest device nor an alert guarantees a veto wins a race.
+The chain cannot certify an off-chain guardian
 exchange or the human owner's consent. With `n` guardians and threshold
 parameter `t`, reconstruction requires **t+1** shares; a colluding quorum can
 recover legitimately under the cryptographic gate. Human-consent safety
 therefore assumes the quorum is trusted and recovery authority is uncompromised.
-A live device can cancel; in total loss the veto window is only a delay/alarm.
+Cancellation requires a ready live device with a response available for this
+challenge. In total loss the veto window is only a delay/alarm.
 
-**Evidence:** [ordinary rotation](https://github.com/midnightntwrk/passport/blob/5d12798321d3daba37b1da90162ee1468daf38a6/contract/contracts/account.compact#L1220-L1247),
-[submission, cancellation, and finalisation](https://github.com/midnightntwrk/passport/blob/5d12798321d3daba37b1da90162ee1468daf38a6/contract/contracts/account.compact#L2754-L2878).
+**Evidence:** the [pinned submission, cancellation and finalisation circuits](https://github.com/midnightntwrk/passport/blob/fc19e471536febb2133f20e817847251622dcdf5/contract/contracts/account.compact#L2796-L2924)
+specify the local checks. A successful submission requires both Schnorr
+equations over one typed request. That fact alone does not establish an
+approved issuance by an uncompromised key; see the [cryptographic
+assumptions](cryptographic-assumptions-audit.md#native-scheme-analysis).
+In Agda, [governed signing histories](../src/Passport/RecoveryApprovalProperties.agda)
+show that, under agreement on the signed intent, each key was controlled at
+submission or an earlier honest signing had the consent required by policy.
+The [constructive veto theorems](../src/Passport/RecoveryVetoProperties.agda)
+produce a committing cancellation from a ready credential and the signing or
+authenticator capabilities for its scheme.
 The status report covers [earlier corrected recovery admission](proof-status-report.md#earlier-corrected-recovery-admission),
 [pinned-main submission/finalisation occurrence](proof-status-report.md#recovery-submission-and-finalisation),
 and [post-recovery device exclusion](proof-status-report.md#post-recovery-device-exclusion).
-Neither the earlier admission proofs nor the pinned-main results establish the
-full promise. Concrete cryptographic realization, guardian consent, trustworthy
-chain time, ledger adoption, and timely cancellation remain separate obligations.
+Neither model establishes the full deployment claim. It needs a native signing
+argument and a correspondence from finalized account history to local calls,
+including verifier-key changes, partial outcomes and actual application times.
 See the [recovery conformance record](conformance-recovery.md) for historical
 comparisons and the scope of the stamped-map repair.
 
@@ -82,12 +98,16 @@ cryptographic and compromise assumptions, not exclusive production of signature
 bytes: the [ECDSA policy](https://github.com/midnightntwrk/passport/blob/5d12798321d3daba37b1da90162ee1468daf38a6/docs/mps-mip/mips/mip-xxxx-signature-schemes.md#L238-L246)
 accepts both `(r, s)` and `(r, n−s)` for the same single execution.
 
-The [status report](proof-status-report.md#composed-local-transaction-safety)
-describes the local withdrawal theorem: it identifies the authorization and,
-under the opening agreements, establishes grant scope, spending and conditional
-replay guarantees. Exact-request provenance also requires symbolic token
-availability and agreement on the request in the same history.
-"Committed" means successful local execution here, not ledger adoption.
+The [local spend theorem](../src/Passport/SpendSafetyProperties.agda) starts
+from a declared debit in a joint-history invocation, not a premise that the
+call was a withdrawal. The transfer is authorized against a live device entry
+or an active grant identifier; neither lookup identifies the person the owner
+intended to enroll. Grant scope and cumulative spending require opening agreements.
+The invocation supplies token availability; exact-request provenance still
+requires agreement with earlier honest issuances. [Replay results and
+revocation boundaries](proof-status-report.md#composed-local-transaction-safety)
+refer to the actual local order. They do not prove a probability bound for
+I-11.4. “Committed” means successful model execution, not ledger adoption.
 
 The [ledger-adoption boundary](ledger-adoption-boundary.md) specifies the missing
 source-call/segment correspondence. A deployment-rooted projection must cover
@@ -131,16 +151,26 @@ A historical balance is not a current spendability assertion (P11/P13).
 fetch, scan, debit reconciliation, and reporting work; it does not assume success.
 Inclusion means accounting for a movement, not merely fetching its event.
 After quiescence at `H`, a complete report must cover all movements through `H`.
-Fees are attributed to their payer and asset; custody-asset compensation is a
-separately authorised spend.
+The accounting theorem attributes a fee to its payer and asset. If custody
+assets are used to compensate a fee payer, separate authorization of that
+payment is a requirement, not a result of fee accounting.
 
-The [checked accounting inventory](proof-status-report.md#custody-and-architecture-preservation-of-value)
-distinguishes abstract finalized-ledger/custody reporting from the
-[local unshielded precursor](proof-status-report.md#unshielded-accounting).
-Neither result models snapshots, report completeness, or synchronization. The
-implementation still needs authenticated correspondence for ledger effects and
-fees. An enabled exact answer or a single favourable continuation does not
-establish `SnapshotProgress` on every fair execution.
+**I‑12.1 and I‑12.4 in the Agda model:** the [snapshot and movement
+theorems](proof-status-report.md#snapshot-reports-and-movement-accounting)
+use the abstract finalized ledger. “Complete” is relative to the queried
+account and asset; unobserved, unrelated transfers need not make its report
+partial. A lower bound may leave out credits but must account for relevant
+debits, including fees. Equality of endpoint totals alone is not the
+movement-integrity argument: the accounting records preserve the identities
+and attribution of individual transfer legs and fees.
+
+**I‑12.2:** The [scanner theorem](../src/Passport/SnapshotSyncProperties.agda)
+is about emitted reports, not just enabled answers. It assumes persistent
+access to finalized positions and recurring service for polling and publishing.
+**I‑12.3:** The [holdings theorems](../src/Passport/HoldingsFrameProperties.agda)
+cover the modeled administrative operations and separately attribute changes
+on the abstract ledger to actual same-account, same-asset postings. Neither
+theorem certifies an unmodeled naming or upgrade transition.
 
 ### P13 · Funds availability
 

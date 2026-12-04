@@ -8,9 +8,12 @@ The entry point is [`Passport`](https://input-output-hk.github.io/arc-passport-f
 This contains sections on the specification, properties, general theory and
 conformance testing.
 
-The [proof status report](docs/proof-status-report.md) lists the checked claims
-and their limits. The [security properties](docs/security-properties.md) describe
-the proposed guarantees.
+For the checked security results, start with the [model guarantees and their
+assumptions](docs/proof-status-report.md#current-state): recovery authorization
+(P5′), transaction safety (P11), and value integrity (P12). The
+[Agda source entry point](src/Passport.lagda.md) links the specifications to
+their theorem modules. The [promise statements](docs/security-properties.md)
+also include goals that have not been proved.
 
 Supporting material: [cryptographic assumptions](docs/cryptographic-assumptions-audit.md),
 [commitment binding](docs/commitment-binding-audit.md),

@@ -12,6 +12,15 @@ Start at [`Passport`](../src/Passport.lagda.md), then read:
    records, derived debits and credits, validity, and the `finalize` transition.
 2. [`FinalizedLedgerProperties`](../src/Passport/FinalizedLedgerProperties.agda):
    explicit accounting, authorization, rejection, and replay theorem statements.
+3. [`MovementAccountingProperties`](../src/Passport/MovementAccountingProperties.agda):
+   which individual movements a finalized history contributes to the accounts.
+4. [`SnapshotReportProperties`](../src/Passport/SnapshotReportProperties.agda):
+   what a complete or partial view can report at a particular prefix of that history.
+5. [`SnapshotSyncProperties`](../src/Passport/SnapshotSyncProperties.agda):
+   when a sequential scanner publishes a complete report covering a particular movement.
+6. [`HoldingsFrameProperties`](../src/Passport/HoldingsFrameProperties.agda):
+   why a change to an account/asset balance needs a relevant movement, and how
+   an explicit fee differs from a custody transfer.
 
 For concrete transactions and outcomes, see [`FinalizedLedgerExamples`](../src/Passport/FinalizedLedgerExamples.agda).
 
