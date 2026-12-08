@@ -87,7 +87,7 @@ module Source (P : Primitives) where
     RelevantOpeningsAgree; SemanticScope; PolicyCommitted; IntendedGrant; IntendedPolicy; policySalt; asset; recipientTag; recipientAddress; coinMaximum;
     callerPolicy; unrestricted; pinned; callAsset)
   open import Conformance.FullAccountGrant P using (GrantAuth; salt; recipientKind; pinnedRecipient; maxCoinValue;
-    spentPrev; amountOf; grantCoin)
+    spentPrev; amountOf; grantCoin; Withdrawal)
   open import Conformance.FullAccountGrantSecurity P using (GrantCallEvidence; grantRecord; scoped; identified; recorded; coinAdmitted; ScopeAdmitted; CoinAdmitted; CallerAdmitted)
   open import Conformance.FullAccountLayouts using (grantSpentCommitment; grantScope; scopeCap)
   import Conformance.FullAccountGrantSecurityProof P as GrantProof
@@ -294,3 +294,23 @@ module Source (P : Primitives) where
   ... | refl with ScopeProof.same-run-result (recorded E) (IntendedGrant.recordRun intended)
   ... | refl = scope-enforced-or-collision p (scoped E) (coinAdmitted E)
       (IntendedGrant.committedPolicy intended) objectHashes callerHashes call policy callerCanonical
+
+
+  -- Runtime validation supplies the accepted grant call without repeating its
+  -- ABI and state-validation proof.
+  runtime-grant-scope-or-collision : ∀ {H} c op ctx xs → Withdrawal op → ∀ {s v t es p} →
+    ScopeProof.Runtime.checked (ScopeProof.Runtime.grant c op) ctx xs s ≡ accepted v t es →
+    IntendedGrant c ctx (ScopeProof.Runtime.parseGrantAuth c op xs) s p →
+    EncodesThenHashes P H (commitmentLayout object) →
+    EncodesThenHashes P H (commitmentLayout presentCaller) →
+    CallObjectCanonical op ctx (ScopeProof.Runtime.grantArguments xs) (ScopeProof.Runtime.parseGrantAuth c op xs) →
+    PolicyObjectCanonical p → CallerCanonical ctx (ScopeProof.Runtime.parseGrantAuth c op xs) p →
+    GrantCallEvidence c op ctx (ScopeProof.Runtime.parseGrantAuth c op xs) (ScopeProof.Runtime.grantArguments xs) s ×
+    (SemanticScope op ctx (ScopeProof.Runtime.parseGrantAuth c op xs) (ScopeProof.Runtime.grantArguments xs) p ⊎
+      (Collision H (callObjectBytes op ctx (ScopeProof.Runtime.grantArguments xs) (ScopeProof.Runtime.parseGrantAuth c op xs))
+        (policyObjectBytes p) ⊎ CallerCollision H ctx (ScopeProof.Runtime.parseGrantAuth c op xs) p))
+  runtime-grant-scope-or-collision c op ctx xs withdrawal execution intended objectHashes callerHashes call policy callerCanonical =
+    E , evidence-scope-or-collision E _ intended objectHashes callerHashes call policy callerCanonical
+    where
+    E = GrantProof.grant-call-evidence c op ctx (ScopeProof.Runtime.parseGrantAuth c op xs)
+      (ScopeProof.Runtime.grantArguments xs) (ScopeProof.checked-grant-execution c op ctx xs execution)

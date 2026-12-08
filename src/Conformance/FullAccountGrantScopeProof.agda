@@ -141,6 +141,12 @@ private
   ...       | false = ⊥-elim (rejected≠accepted execution)
   ...       | true = execution
 
+-- Expose the checked-to-execute conversion for downstream reductions.
+checked-grant-execution : ∀ c op ctx xs {s v t es} →
+  Runtime.checked (Runtime.grant c op) ctx xs s ≡ accepted v t es →
+  Runtime.execute (Runtime.grant c op) ctx xs s ≡ accepted v t es
+checked-grant-execution = checked-grant-run
+
 runtime-grant-scope : ∀ c op ctx xs → Withdrawal op → ∀ {s v t es p} →
   Runtime.checked (Runtime.grant c op) ctx xs s ≡ accepted v t es →
   IntendedGrant c ctx (Runtime.parseGrantAuth c op xs) s p →
