@@ -58,10 +58,10 @@ primitive-opening-or-collision = Proof.primitive-opening-or-collision
 module Grants (P : Primitives) where
   open Openings P
   open import Conformance.FullAccountBody P using (spentCommit; objectCommit; callerCommit)
-  open import Conformance.FullAccountGrant P using (salt; spentPrev; amountOf; recipientKind; pinnedRecipient; maxCoinValue)
+  open import Conformance.FullAccountGrant P using (salt; spentPrev; amountOf; grantCoin; recipientKind; pinnedRecipient; maxCoinValue)
   open import Conformance.FullAccountGrantScope P using (ObjectOpeningsAgree; CallerOpeningsAgree;
-    RelevantOpeningsAgree; policySalt; asset; recipientTag; recipientAddress; coinMaximum; callAsset)
-  open import Conformance.FullAccountGrantSecurity P using (SpentOpeningsAgree; GrantCallEvidence; grantRecord)
+    RelevantOpeningsAgree; SemanticScope; PolicyCommitted; IntendedGrant; policySalt; asset; recipientTag; recipientAddress; coinMaximum; callAsset)
+  open import Conformance.FullAccountGrantSecurity P using (SpentOpeningsAgree; GrantCallEvidence; grantRecord; ScopeAdmitted; CoinAdmitted)
   open import Conformance.FullAccountLayouts using (grantSpentCommitment; grantScope; scopeCap)
   module G = Proof.Source P
 
@@ -139,3 +139,27 @@ module Grants (P : Primitives) where
       total + amountOf op xs ≤ number (scopeCap (grantScope (grantRecord E)))) ⊎
     Collision H (spentBytes (salt ga) (spentPrev ga)) (spentBytes salt′ total)
   cumulative-spend-or-collision = G.cumulative-spend-or-collision
+
+
+  -- For the admitted and intended openings, either the scope is enforced or
+  -- the actual object pair or observed caller pair supplies a hash collision.
+  -- The caller condition assumes canonicality only, not collision absence.
+  scope-enforced-or-collision : ∀ {H op ctx ga xs s g total} p →
+    ScopeAdmitted op ctx ga xs (grantCoin op ctx) s g total →
+    CoinAdmitted op ga (grantCoin op ctx) s → PolicyCommitted p s g →
+    EncodesThenHashes P H (commitmentLayout object) →
+    EncodesThenHashes P H (commitmentLayout presentCaller) →
+    CallObjectCanonical op ctx xs ga → PolicyObjectCanonical p → CallerCanonical ctx ga p →
+    SemanticScope op ctx ga xs p ⊎
+    (Collision H (callObjectBytes op ctx xs ga) (policyObjectBytes p) ⊎ CallerCollision H ctx ga p)
+  scope-enforced-or-collision = G.scope-enforced-or-collision
+
+  -- The intended policy opens the grant record actually read by the call.
+  evidence-scope-or-collision : ∀ {H c op ctx ga xs s} (E : GrantCallEvidence c op ctx ga xs s) p →
+    IntendedGrant c ctx ga s p →
+    EncodesThenHashes P H (commitmentLayout object) →
+    EncodesThenHashes P H (commitmentLayout presentCaller) →
+    CallObjectCanonical op ctx xs ga → PolicyObjectCanonical p → CallerCanonical ctx ga p →
+    SemanticScope op ctx ga xs p ⊎
+    (Collision H (callObjectBytes op ctx xs ga) (policyObjectBytes p) ⊎ CallerCollision H ctx ga p)
+  evidence-scope-or-collision = G.evidence-scope-or-collision

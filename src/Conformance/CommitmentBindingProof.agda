@@ -13,12 +13,12 @@ import Data.List.Properties as List
 open import Data.List.Relation.Unary.All using ([]; _∷_; all?)
 open import Data.Nat.Base using (ℕ; zero; suc; _<_; _≤_; _+_; _^_)
 import Data.Nat.Properties as ℕ
-open import Data.Product.Base using (_×_; _,_)
+open import Data.Product.Base using (Σ; _×_; _,_)
 open import Data.Sum.Base using (_⊎_; inj₁; inj₂; map₁; fromInj₁)
 open import Data.Unit.Base using (tt)
 open import Relation.Nullary using (¬_; yes; no)
 open import Relation.Nullary.Decidable using (True; toWitness)
-open import Relation.Binary.PropositionalEquality using (_≡_; refl; sym; trans; cong)
+open import Relation.Binary.PropositionalEquality using (_≡_; refl; sym; trans; cong; subst)
 
 open import Conformance.CommitmentBinding
 open import Conformance.CommitmentEncoding
@@ -83,14 +83,15 @@ module Source (P : Primitives) where
   open import Conformance.FullAccountBody P using (spentCommit; objectCommit; callerCommit)
   open import Conformance.FullAccountCrypto P using (hash)
   open import Conformance.FullAccountGrantSecurity P using (SpentOpeningsAgree)
-  open import Conformance.FullAccountGrantScope P using (ObjectOpeningsAgree; CallerOpeningsAgree; CallerAgreement;
-    RelevantOpeningsAgree; IntendedPolicy; policySalt; asset; recipientTag; recipientAddress; coinMaximum;
+  open import Conformance.FullAccountGrantScope P using (ObjectOpeningsAgree; CallerOpeningsAgree; CallerAgreement; CallerCommitted;
+    RelevantOpeningsAgree; SemanticScope; PolicyCommitted; IntendedGrant; IntendedPolicy; policySalt; asset; recipientTag; recipientAddress; coinMaximum;
     callerPolicy; unrestricted; pinned; callAsset)
   open import Conformance.FullAccountGrant P using (GrantAuth; salt; recipientKind; pinnedRecipient; maxCoinValue;
-    spentPrev; amountOf)
-  open import Conformance.FullAccountGrantSecurity P using (GrantCallEvidence; grantRecord; scoped; module ScopeAdmitted)
+    spentPrev; amountOf; grantCoin)
+  open import Conformance.FullAccountGrantSecurity P using (GrantCallEvidence; grantRecord; scoped; identified; recorded; coinAdmitted; ScopeAdmitted; CoinAdmitted; CallerAdmitted)
   open import Conformance.FullAccountLayouts using (grantSpentCommitment; grantScope; scopeCap)
   import Conformance.FullAccountGrantSecurityProof P as GrantProof
+  import Conformance.FullAccountGrantScopeProof P as ScopeProof
 
   hash-result : ∀ xs {s v t} → Run (hash xs) s v t → persistentHash P xs ≡ success v
   hash-result xs = result-run (persistentHash P xs)
@@ -238,3 +239,58 @@ module Source (P : Primitives) where
     map₁ (λ agree → GrantProof.cumulative-spend E (λ _ _ → agree) stored)
       (spent-openings-or-collision hashes callSalt (call-spent-bounded E) storedSalt storedTotal
         (ScopeAdmitted.spentOpened (scoped E)) stored)
+
+
+  -- Agreement is needed only for the address actually observed by the call.
+  caller-address-injective : ∀ {a b} →
+    some (tuple (bool true ∷ a ∷ [])) ≡ some (tuple (bool true ∷ b ∷ [])) → a ≡ b
+  caller-address-injective refl = refl
+
+  caller-agreement-or-collision : ∀ {H ctx ga s g} p →
+    EncodesThenHashes P H (commitmentLayout presentCaller) → CallerCanonical ctx ga p →
+    CallerAdmitted ctx ga s (grantScope g) → CallerCommitted p s (grantScope g) →
+    CallerAgreement ctx ga p ⊎ CallerCollision H ctx ga p
+  caller-agreement-or-collision {ctx = ctx} {ga} p hashes canonical admitted committed with callerPolicy p
+  ... | unrestricted = inj₁ tt
+  ... | pinned intended with admitted
+  ...   | inj₁ isZero = ⊥-elim (ScopeProof.caller-commit-nonzero (policySalt p) intended committed isZero)
+  ...   | inj₂ (address , observed , opened) with canonical address observed
+  ...     | cs , ca , ps , pa with caller-openings-or-collision hashes cs ca ps pa opened committed
+  ...       | inj₂ collision = inj₂ (address , observed , collision)
+  ...       | inj₁ agreement = inj₁ λ other otherObserved call intendedRun →
+    subst (λ a → (salt ga ≡ policySalt p) × (a ≡ intended))
+      (caller-address-injective (trans (sym observed) otherObserved)) agreement
+
+  -- Both collision alternatives contain the bytes of the actual compared pair.
+  scope-enforced-or-collision : ∀ {H op ctx ga xs s g total} p →
+    ScopeAdmitted op ctx ga xs (grantCoin op ctx) s g total →
+    CoinAdmitted op ga (grantCoin op ctx) s → PolicyCommitted p s g →
+    EncodesThenHashes P H (commitmentLayout object) →
+    EncodesThenHashes P H (commitmentLayout presentCaller) →
+    CallObjectCanonical op ctx xs ga → PolicyObjectCanonical p → CallerCanonical ctx ga p →
+    SemanticScope op ctx ga xs p ⊎
+    (Collision H (callObjectBytes op ctx xs ga) (policyObjectBytes p) ⊎ CallerCollision H ctx ga p)
+  scope-enforced-or-collision {op = op} {ctx} {ga} {xs} {g = g} p scoped coin committed objectHashes callerHashes call policy callerCanonical
+    with object-openings-or-collision p objectHashes call policy
+      (ScopeAdmitted.objectCommitted scoped) (PolicyCommitted.objectOpening committed)
+  ... | inj₂ collision = inj₂ (inj₁ collision)
+  ... | inj₁ agreement with caller-agreement-or-collision {g = g} p callerHashes callerCanonical
+      (ScopeAdmitted.callerAdmitted scoped) (PolicyCommitted.callerOpening committed)
+  ...   | inj₂ collision = inj₂ (inj₂ collision)
+  ...   | inj₁ callerAgreement = inj₁ (ScopeProof.scope-enforced scoped coin committed record
+      { objectAgreement = λ _ _ → agreement ; callerAgreement = callerAgreement })
+
+
+  -- Determinism identifies the policy witness with the grant record read by E.
+  evidence-scope-or-collision : ∀ {H c op ctx ga xs s} (E : GrantCallEvidence c op ctx ga xs s) p →
+    IntendedGrant c ctx ga s p →
+    EncodesThenHashes P H (commitmentLayout object) →
+    EncodesThenHashes P H (commitmentLayout presentCaller) →
+    CallObjectCanonical op ctx xs ga → PolicyObjectCanonical p → CallerCanonical ctx ga p →
+    SemanticScope op ctx ga xs p ⊎
+    (Collision H (callObjectBytes op ctx xs ga) (policyObjectBytes p) ⊎ CallerCollision H ctx ga p)
+  evidence-scope-or-collision E p intended objectHashes callerHashes call policy callerCanonical
+    with ScopeProof.same-run-result (identified E) (IntendedGrant.identifierRun intended)
+  ... | refl with ScopeProof.same-run-result (recorded E) (IntendedGrant.recordRun intended)
+  ... | refl = scope-enforced-or-collision p (scoped E) (coinAdmitted E)
+      (IntendedGrant.committedPolicy intended) objectHashes callerHashes call policy callerCanonical

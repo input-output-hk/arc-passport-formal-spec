@@ -13,6 +13,8 @@ open import Data.List.Relation.Unary.All using (All)
 open import Data.Nat.Base using (ℕ; _<_; _^_)
 open import Data.Bool.Base using (true)
 open import Data.Unit.Base using (⊤)
+open import Data.Empty using (⊥)
+open import Data.Product.Base using (Σ; _×_)
 open import Relation.Binary.PropositionalEquality using (_≡_; _≢_)
 open import Relation.Nullary using (¬_)
 
@@ -117,3 +119,18 @@ module Openings (P : Primitives) where
   ... | unrestricted = ⊤
   ... | pinned intended = ∀ address → caller ctx ≡ some (tuple (bool true ∷ address ∷ [])) →
     CallerPairBound H (salt ga) address (policySalt p) intended
+
+  -- Canonicality alone, without excluding a collision for the observed pair.
+  CallerCanonical : Context → GrantAuth → IntendedPolicy → Set
+  CallerCanonical ctx ga p with callerPolicy p
+  ... | unrestricted = ⊤
+  ... | pinned intended = ∀ address → caller ctx ≡ some (tuple (bool true ∷ address ∷ [])) →
+    Bytes32 (salt ga) × Bytes32 address × Bytes32 (policySalt p) × Bytes32 intended
+
+  -- A caller collision is tied to the address observed in this context.
+  CallerCollision : (Bytes → Value) → Context → GrantAuth → IntendedPolicy → Set
+  CallerCollision H ctx ga p with callerPolicy p
+  ... | unrestricted = ⊥
+  ... | pinned intended = Σ Value λ address →
+    (caller ctx ≡ some (tuple (bool true ∷ address ∷ []))) ×
+    Collision H (callerBytes (salt ga) address) (callerBytes (policySalt p) intended)

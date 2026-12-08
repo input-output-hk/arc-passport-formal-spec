@@ -51,6 +51,10 @@ private
     rejected e ≡ accepted v t es → ⊥
   rejected≠accepted ()
 
+-- Successful runs of the same deterministic computation return the same value.
+same-run-result : ∀ {A : Set} {m : M A} {s x y t u} → Run m s x t → Run m s y u → x ≡ y
+same-run-result = same-answer
+
 -- callerCommit rejects zero for a present caller. This distinguishes the
 -- unrestricted sentinel without assuming separation as a cryptographic axiom.
 caller-commit-nonzero : ∀ salt′ address {s v} →
