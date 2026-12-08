@@ -388,7 +388,8 @@ Only present-address caller openings are compared; the unrestricted sentinel
 is not hashed. Recipient kind agreement stays numeric (`number kind`).
 [`Passport.CommitmentBindingExamples`](../src/Passport/CommitmentBindingExamples.agda)
 runs spent, object and present-caller reductions with deliberately colliding
-test hashes. It also checks the unrestricted policy and reserved-zero guard.
+test hashes. It also checks unrestricted-caller canonicality and the
+reserved-zero guard.
 
 Not checked: that the native serializer and SHA-256 realise `EncodesThenHashes`;
 that source admission makes salts, addresses and claimed openings canonical;
