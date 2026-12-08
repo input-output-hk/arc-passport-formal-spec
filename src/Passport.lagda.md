@@ -194,6 +194,7 @@ import Midnight.ContractDSL.Storage.Properties
 import Conformance.Wire
 import Conformance.VMWire
 import Passport.AccountCustodyExamples
+import Passport.CommitmentBindingExamples
 import Passport.MovementAccountingExamples
 import Passport.SnapshotReportExamples
 import Passport.SnapshotSyncExamples
