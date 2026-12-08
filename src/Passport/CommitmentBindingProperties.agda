@@ -85,6 +85,17 @@ module Grants (P : Primitives) where
   -- Object commitments. A call's object opening and the intended policy's
   -- with the same digest agree on salt, asset, numeric recipient kind,
   -- recipient and maximum, unless their encodings collide.
+  object-openings-or-collision : ∀ {H callSalt color kind recipient maximum v s₁ s₂} p →
+    EncodesThenHashes P H (commitmentLayout object) →
+    CanonicalObject callSalt color kind recipient maximum → PolicyObjectCanonical p →
+    Run (objectCommit callSalt color kind recipient (nat maximum)) s₁ v s₁ →
+    Run (objectCommit (policySalt p) (asset p) (nat (recipientTag p))
+      (recipientAddress p) (nat (coinMaximum p))) s₂ v s₂ →
+    (callSalt ≡ policySalt p × color ≡ asset p × number kind ≡ recipientTag p ×
+      recipient ≡ recipientAddress p × maximum ≡ coinMaximum p) ⊎
+    Collision H (objectBytes callSalt color kind recipient maximum) (policyObjectBytes p)
+  object-openings-or-collision = G.object-openings-or-collision
+
   object-openings-agree : ∀ {H callSalt color kind recipient maximum} p →
     EncodesThenHashes P H (commitmentLayout object) →
     CanonicalObject callSalt color kind recipient maximum →

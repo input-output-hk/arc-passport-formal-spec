@@ -8,7 +8,7 @@ module Passport.CommitmentBindingExamples where
 open import Data.Bool.Base using (Bool; true; false; T)
 open import Data.List.Base using ([]; _∷_; length; replicate)
 open import Data.List.Relation.Unary.All using (all?)
-open import Data.Nat.Base using (ℕ; _<_; _<ᵇ_; _^_)
+open import Data.Nat.Base using (ℕ; _<_; _<ᵇ_; _^_; z≤n; s≤s)
 import Data.Nat.Properties as ℕ
 open import Data.Product.Base using (_,_)
 open import Data.Sum.Base using (_⊎_; inj₁; inj₂)
@@ -94,3 +94,92 @@ cross-layout : encodeAtoms (("Bytes<1>" , octets 1) ∷ ("Bytes<1>" , octets 1) 
     (("Bytes<1>" , bytes (1 ∷ [])) ∷ ("Bytes<1>" , bytes (2 ∷ [])) ∷ [])
   ≡ encodeAtoms (("Bytes<2>" , octets 2) ∷ []) (("Bytes<2>" , bytes (1 ∷ 2 ∷ [])) ∷ [])
 cross-layout = refl
+
+-- A second artificial backend hashes present-caller encodings by length.
+module CallerExamples where
+  open import Conformance.CommitmentLayouts using (presentCaller)
+
+  callerPrimitives : Primitives
+  callerPrimitives = record primitives
+    { persistentHash = λ atoms → success (byteCount (encodeAtoms (commitmentLayout presentCaller) atoms)) }
+
+  callerHashes : EncodesThenHashes callerPrimitives byteCount (commitmentLayout presentCaller)
+  callerHashes = record { hashed = λ _ → λ { refl → refl } }
+
+  open Openings callerPrimitives
+  module CallerProof = Properties.Grants callerPrimitives
+  open import Conformance.FullAccountBody callerPrimitives using (callerCommit)
+  import Conformance.FullAccountGrantScopeProof callerPrimitives as ScopeProof
+
+  address address′ : Value
+  address = bytes (replicate 32 8)
+  address′ = bytes (replicate 32 9)
+
+  addressShape : Bytes32 address
+  addressShape = octetValue refl (toWitness {a? = all? (ℕ._<? 256) (replicate 32 8)} _)
+
+  address′Shape : Bytes32 address′
+  address′Shape = octetValue refl (toWitness {a? = all? (ℕ._<? 256) (replicate 32 9)} _)
+
+  callerCommitted : Run (callerCommit salt (some address)) empty (nat 96) empty
+  callerCommitted = run [] refl
+
+  callerCommitted′ : Run (callerCommit salt (some address′)) empty (nat 96) empty
+  callerCommitted′ = run [] refl
+
+  caller-same : verdict (CallerProof.caller-openings-or-collision callerHashes saltShape addressShape saltShape addressShape
+    callerCommitted callerCommitted) ≡ true
+  caller-same = refl
+
+  caller-distinct : verdict (CallerProof.caller-openings-or-collision callerHashes saltShape addressShape saltShape address′Shape
+    callerCommitted callerCommitted′) ≡ false
+  caller-distinct = refl
+
+  -- A successful present-caller opening cannot equal the reserved zero value.
+  reserved-zero-rejected : nat 96 Relation.Binary.PropositionalEquality.≢ zero32
+  reserved-zero-rejected = ScopeProof.caller-commit-nonzero salt address callerCommitted
+
+module ObjectExamples where
+  open import Conformance.CommitmentLayouts using (object)
+  objectPrimitives : Primitives
+  objectPrimitives = record primitives
+    { persistentHash = λ atoms → success (byteCount (encodeAtoms (commitmentLayout object) atoms)) }
+
+  objectHashes : EncodesThenHashes objectPrimitives byteCount (commitmentLayout object)
+  objectHashes = record { hashed = λ _ → λ { refl → refl } }
+
+  module ObjectProof = Properties.Grants objectPrimitives
+  module O = Openings objectPrimitives
+  open import Conformance.FullAccountBody objectPrimitives using (objectCommit)
+  open import Conformance.FullAccountGrantScope objectPrimitives using (IntendedPolicy; intendedPolicy; unrestricted)
+
+  policy : IntendedPolicy
+  policy = intendedPolicy salt salt 0 salt 5 unrestricted
+
+  canonical : O.CanonicalObject salt salt (nat 0) salt 5
+  canonical = record { saltShape = saltShape ; colorShape = saltShape ; kindShape = uintValue (s≤s z≤n)
+    ; recipientShape = saltShape ; maximumBound = bounded 5 }
+
+  intendedCanonical : O.PolicyObjectCanonical policy
+  intendedCanonical = canonical
+
+  call : Run (objectCommit salt salt (nat 0) salt (nat 5)) empty (nat 145) empty
+  call = run [] refl
+
+  other : Run (objectCommit salt salt (nat 0) salt (nat 6)) empty (nat 145) empty
+  other = run [] refl
+
+  canonicalOther : O.CanonicalObject salt salt (nat 0) salt 6
+  canonicalOther = record { saltShape = saltShape ; colorShape = saltShape ; kindShape = uintValue (s≤s z≤n)
+    ; recipientShape = saltShape ; maximumBound = bounded 6 }
+
+  object-same : verdict (ObjectProof.object-openings-or-collision policy objectHashes canonical intendedCanonical call call) ≡ true
+  object-same = refl
+
+  object-distinct : verdict (ObjectProof.object-openings-or-collision policy objectHashes canonicalOther intendedCanonical other call) ≡ false
+  object-distinct = refl
+
+  -- An unrestricted policy has no present-caller canonicality obligation.
+  unrestricted-canonical : ∀ ctx ga → O.CallerCanonical ctx ga policy
+  unrestricted-canonical ctx ga = Data.Unit.Base.tt
+    where import Data.Unit.Base
