@@ -159,7 +159,7 @@ bound for generating a fresh unauthorized signature (I-11.4).
 
 ### Canonical commitment serialization
 
-The [encoding proofs](../src/Passport/CommitmentEncodingProperties.agda) establish bounded little-endian and fixed-layout roundtrip, octet validity and injectivity under explicit canonical-value conditions, with layouts covering audited commitments and source challenges. A compiled instance of the new encoder matched 36 native/independent digest vectors; universal source canonicality, native refinement and hash binding are not established.
+The [encoding proofs](../src/Passport/CommitmentEncodingProperties.agda) establish bounded little-endian and fixed-layout roundtrip, octet validity and injectivity under explicit canonical-value conditions, with layouts covering audited commitments and source challenges. A compiled instance of the new encoder matched 36 native/independent digest vectors; universal source canonicality, native refinement and hash binding are not established. The [collision reductions](commitment-binding-audit.md#checked-collision-reductions) derive the spent, object and caller opening premises from an assumed native correspondence, canonical fields and the absence of a collision for the compared pair.
 
 ### Symbolic signature provenance
 

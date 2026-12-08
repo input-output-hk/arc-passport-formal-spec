@@ -6,8 +6,10 @@
 each fixed application commitment layout below has an unambiguous byte encoding
 of its *included* fields. An unequal included-field opening with the same digest
 would therefore yield a SHA-256 collision (or a second preimage for a fixed
-previous opening). This is a reduction obligation, **not a checked cryptographic
-reduction, a global hash-injectivity axiom, or authenticated ledger adoption**.
+previous opening). For the spent, object and caller grant commitments this
+logical step is now [checked](#checked-collision-reductions). It is **not a
+computational security bound, a global hash-injectivity axiom, or authenticated
+ledger adoption**.
 Fields deliberately omitted, wildcard meanings, source guards and the origin of
 context/state require different arguments. No semantic bug or Passport hash
 collision was demonstrated by this audit.
@@ -349,6 +351,35 @@ coin ownership, conservation and ledger reconciliation remain platform obligatio
 | Device old/rolled inequality; [`RelevantEntrySeparation`](../src/Passport/RevocationExclusion.agda) | For the same fixed device layout, changed bounded counter/epoch or another included field yields distinct byte inputs; cross-arm prefixes differ. Combine native binding with the actual non-reenrolment/separation policy. Literal raw enrolment of the protected digest, intentional successor-key reuse, or another live opening is not excluded by hash hardness. Ordinary removal is a literal-entry removal, not a permanent-key ban. |
 | Source `challenge-collision` / `immediate-replay-collision` | Turn typed-list inequality into byte inequality only after fixing the operation/arm layout and canonical fields. The generic Atom-list counterexample above prevents skipping this step. |
 | [`RelevantRequestBinding`, `IssuedAgreement`](cryptographic-assumptions-audit.md#assumption-inventory) | Included nonce/request views need the complete challenge and wrapper encoding argument, plus trace/ownership conditions where used. Nested scope/caller commitments need their own binding step. This does not imply `SignatureTokenInterpretation`, symbolic token availability or unforgeability. |
+
+### Checked collision reductions
+
+[`Passport.CommitmentBindingProperties`](../src/Passport/CommitmentBindingProperties.agda)
+checks the first row and the single-call step of the third. Let `H` be a
+byte-level hash. Assume
+[`EncodesThenHashes`](../src/Conformance/CommitmentBinding.agda): on canonical
+openings of one layout, a successful `persistentHash` result is `H` of the
+fixed-layout encoding. Two canonical openings with the same digest then agree,
+or their encodings are a `Collision`: two distinct octet strings with one
+`H` digest. Equality of the encodings is decidable, so no classical axiom is used.
+
+| Result | Proves | Remaining premises |
+| --- | --- | --- |
+| `spent-openings-agree` | `SpentOpeningsAgree` | 32-byte salts, totals below 2¹²⁸, no collision for that pair |
+| `object-openings-agree` | `ObjectOpeningsAgree` | `CanonicalObject` on both sides, no collision for that pair |
+| `caller-openings-agree` | `CallerOpeningsAgree` | `CallerPairBound`: 32-byte fields, no collision for that pair |
+| `relevant-openings-agree` | `RelevantOpeningsAgree` | the object premises, and `CallerBound` for every observed caller of a pinned policy |
+| `cumulative-spend-or-collision` | the conclusion of `cumulative-spend`, or a collision | 32-byte salts and a bounded claimed total; the call's previous spend is bounded by the source guard |
+
+Only present-address caller openings are compared; the unrestricted sentinel
+is not hashed. Recipient kind agreement stays numeric (`number kind`).
+[`Passport.CommitmentBindingExamples`](../src/Passport/CommitmentBindingExamples.agda)
+runs the spent reduction with a deliberately colliding test hash.
+
+Not checked: that the native serializer and SHA-256 realise `EncodesThenHashes`;
+that source admission makes salts, addresses and claimed openings canonical;
+`HistoryAgreement`, which compares an opening at every accepted spend of a
+history; and any probability bound on the collision event.
 
 A collision-resistance argument permits an adversary to choose both distinct
 openings; a second-preimage argument fixes the earlier one. Which experiment
