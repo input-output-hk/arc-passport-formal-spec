@@ -153,12 +153,11 @@ module Source (P : Primitives) where
   object-openings-or-collision : ∀ {H callSalt color kind recipient maximum v s₁ s₂} p →
     EncodesThenHashes P H (commitmentLayout object) →
     CanonicalObject callSalt color kind recipient maximum →
-    CanonicalObject (policySalt p) (asset p) (nat (recipientTag p)) (recipientAddress p) (coinMaximum p) →
+    PolicyObjectCanonical p →
     Run (objectCommit callSalt color kind recipient (nat maximum)) s₁ v s₁ →
     Run (objectCommit (policySalt p) (asset p) (nat (recipientTag p)) (recipientAddress p) (nat (coinMaximum p))) s₂ v s₂ →
     ObjectAgreement callSalt color kind recipient maximum p ⊎
-    Collision H (objectBytes callSalt color kind recipient maximum)
-      (objectBytes (policySalt p) (asset p) (nat (recipientTag p)) (recipientAddress p) (coinMaximum p))
+    Collision H (objectBytes callSalt color kind recipient maximum) (policyObjectBytes p)
   object-openings-or-collision {callSalt = callSalt} {color} {kind} {recipient} {maximum} p hashes call intended callRun intendedRun =
     map₁ (object-fields p) (primitive-opening-or-collision hashes (object-canonical call) (object-canonical intended)
       (hash-result (objectOpening callSalt color kind recipient maximum) callRun)
@@ -167,9 +166,8 @@ module Source (P : Primitives) where
   object-openings-agree : ∀ {H callSalt color kind recipient maximum} p →
     EncodesThenHashes P H (commitmentLayout object) →
     CanonicalObject callSalt color kind recipient maximum →
-    CanonicalObject (policySalt p) (asset p) (nat (recipientTag p)) (recipientAddress p) (coinMaximum p) →
-    ¬ Collision H (objectBytes callSalt color kind recipient maximum)
-      (objectBytes (policySalt p) (asset p) (nat (recipientTag p)) (recipientAddress p) (coinMaximum p)) →
+    PolicyObjectCanonical p →
+    ¬ Collision H (objectBytes callSalt color kind recipient maximum) (policyObjectBytes p) →
     ObjectOpeningsAgree callSalt color kind recipient maximum p
   object-openings-agree p hashes call intended noCollision callRun intendedRun =
     absurd-collision noCollision (object-openings-or-collision p hashes call intended callRun intendedRun)
@@ -212,10 +210,9 @@ module Source (P : Primitives) where
 
   relevant-openings-agree : ∀ {H op ctx ga xs} p →
     EncodesThenHashes P H (commitmentLayout object) → EncodesThenHashes P H (commitmentLayout presentCaller) →
-    CanonicalObject (salt ga) (callAsset op ctx xs) (recipientKind ga) (pinnedRecipient ga) (maxCoinValue ga) →
-    CanonicalObject (policySalt p) (asset p) (nat (recipientTag p)) (recipientAddress p) (coinMaximum p) →
-    ¬ Collision H (objectBytes (salt ga) (callAsset op ctx xs) (recipientKind ga) (pinnedRecipient ga) (maxCoinValue ga))
-      (objectBytes (policySalt p) (asset p) (nat (recipientTag p)) (recipientAddress p) (coinMaximum p)) →
+    CallObjectCanonical op ctx xs ga →
+    PolicyObjectCanonical p →
+    ¬ Collision H (callObjectBytes op ctx xs ga) (policyObjectBytes p) →
     CallerBound H ctx ga p →
     RelevantOpeningsAgree op ctx ga xs p
   relevant-openings-agree p objectHashes callerHashes call intended noCollision callerBound = record

@@ -93,12 +93,19 @@ import Passport.SpendSafetyProperties
 
 ### Who authorized a call?
 
-Suppose the token is available and every honest signing with its key and digest in the same trace matches the whole verified request. Then either an approved honest signing produced that request or the attacker controls its key. Distinct canonical inputs have different encodings for a fixed layout, even if their hashes coincide. Hence, for the spent, object and caller grant commitments, two canonical openings with the same digest agree, or their encodings are an explicit collision of a byte-level hash. That the native hash applies this hash to these encodings is an assumption.
+Suppose the token is available and every honest signing with its key and digest in the same trace matches the whole verified request. Then either an approved honest signing produced that request or the attacker controls its key. Distinct canonical inputs have different encodings for a fixed layout, even if their hashes coincide.
 
 ```agda
 import Passport.AccountRequestDispatchProperties
 import Passport.AccountSecurityProperties
 import Passport.CommitmentEncodingProperties
+```
+
+### Grant commitment binding
+
+The grant scope and spending theorems assume that equal commitment digests come from equal openings (`SpentOpeningsAgree`, `ObjectOpeningsAgree`, `CallerOpeningsAgree`, `RelevantOpeningsAgree`). These premises follow from one assumption about the native hash: it computes a byte-level hash `H` of the fixed-layout encoding. Then two canonical openings with the same digest agree, or their encodings are two distinct byte strings with the same `H` digest. The cumulative spend of an accepted withdrawal follows in the same way.
+
+```agda
 import Passport.CommitmentBindingProperties
 ```
 

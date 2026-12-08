@@ -49,8 +49,12 @@ primitive-opening-or-collision : ∀ {P H digest} → EncodesThenHashes P H layo
   left ≡ right ⊎ Collision H (encodeAtoms layout left) (encodeAtoms layout right)
 primitive-opening-or-collision = Proof.primitive-opening-or-collision
 
--- The grant commitments of the source model. Each `…-agree` result proves the
--- corresponding opening premise of FullAccountGrantSecurity or FullAccountGrantScope.
+-- The grant commitments of the source model. Each `…-agree` result proves an
+-- opening premise used by the grant theorems: SpentOpeningsAgree and
+-- GrantCallEvidence are defined in Conformance.FullAccountGrantSecurity;
+-- ObjectOpeningsAgree, CallerOpeningsAgree, CallerAgreement and
+-- RelevantOpeningsAgree in Conformance.FullAccountGrantScope. The openings,
+-- their canonicality conditions and CallerBound are in Conformance.CommitmentBinding.
 module Grants (P : Primitives) where
   open Openings P
   open import Conformance.FullAccountBody P using (spentCommit; objectCommit; callerCommit)
@@ -61,7 +65,8 @@ module Grants (P : Primitives) where
   open import Conformance.FullAccountLayouts using (grantSpentCommitment; grantScope; scopeCap)
   module G = Proof.Source P
 
-  -- Spent commitments: the salt and the numeric total.
+  -- Spent commitments. Two successful runs of spentCommit with the same
+  -- digest: the salts and the numeric totals agree, or their encodings collide.
   spent-openings-or-collision : ∀ {H callSalt callSpent storedSalt storedTotal v s₁ s₂} →
     EncodesThenHashes P H (commitmentLayout spent) →
     Bytes32 callSalt → callSpent < 256 ^ 16 → Bytes32 storedSalt → storedTotal < 256 ^ 16 →
@@ -77,17 +82,19 @@ module Grants (P : Primitives) where
     SpentOpeningsAgree callSalt callSpent storedSalt storedTotal
   spent-openings-agree = G.spent-openings-agree
 
-  -- Object commitments: salt, asset, numeric recipient kind, recipient and maximum.
+  -- Object commitments. A call's object opening and the intended policy's
+  -- with the same digest agree on salt, asset, numeric recipient kind,
+  -- recipient and maximum, unless their encodings collide.
   object-openings-agree : ∀ {H callSalt color kind recipient maximum} p →
     EncodesThenHashes P H (commitmentLayout object) →
     CanonicalObject callSalt color kind recipient maximum →
-    CanonicalObject (policySalt p) (asset p) (nat (recipientTag p)) (recipientAddress p) (coinMaximum p) →
-    ¬ Collision H (objectBytes callSalt color kind recipient maximum)
-      (objectBytes (policySalt p) (asset p) (nat (recipientTag p)) (recipientAddress p) (coinMaximum p)) →
+    PolicyObjectCanonical p →
+    ¬ Collision H (objectBytes callSalt color kind recipient maximum) (policyObjectBytes p) →
     ObjectOpeningsAgree callSalt color kind recipient maximum p
   object-openings-agree = G.object-openings-agree
 
-  -- Present-caller commitments only; the unrestricted sentinel is not hashed.
+  -- Present-caller commitments: the salts and contract addresses agree, or
+  -- their encodings collide. The unrestricted sentinel is not hashed.
   caller-openings-or-collision : ∀ {H callSalt address intendedSalt intended v s₁ s₂} →
     EncodesThenHashes P H (commitmentLayout presentCaller) →
     Bytes32 callSalt → Bytes32 address → Bytes32 intendedSalt → Bytes32 intended →
@@ -102,22 +109,28 @@ module Grants (P : Primitives) where
     CallerOpeningsAgree callSalt address intendedSalt intended
   caller-openings-agree = G.caller-openings-agree
 
-  -- The opening premise of FullAccountGrantScopeProperties.scope-enforced.
+  -- The opening premise of FullAccountGrantScopeProperties.scope-enforced and
+  -- runtime-grant-scope: the object premise above for the call's and the
+  -- policy's openings, and the caller premise for every observed contract
+  -- caller when the policy pins one.
   relevant-openings-agree : ∀ {H op ctx ga xs} p →
     EncodesThenHashes P H (commitmentLayout object) → EncodesThenHashes P H (commitmentLayout presentCaller) →
-    CanonicalObject (salt ga) (callAsset op ctx xs) (recipientKind ga) (pinnedRecipient ga) (maxCoinValue ga) →
-    CanonicalObject (policySalt p) (asset p) (nat (recipientTag p)) (recipientAddress p) (coinMaximum p) →
-    ¬ Collision H (objectBytes (salt ga) (callAsset op ctx xs) (recipientKind ga) (pinnedRecipient ga) (maxCoinValue ga))
-      (objectBytes (policySalt p) (asset p) (nat (recipientTag p)) (recipientAddress p) (coinMaximum p)) →
+    CallObjectCanonical op ctx xs ga →
+    PolicyObjectCanonical p →
+    ¬ Collision H (callObjectBytes op ctx xs ga) (policyObjectBytes p) →
     CallerBound H ctx ga p →
     RelevantOpeningsAgree op ctx ga xs p
   relevant-openings-agree = G.relevant-openings-agree
 
-  -- FullAccountGrantSecurityProperties.cumulative-spend without its opening
-  -- premise: for an accepted withdrawal and a claimed opening (salt′, total) of
-  -- the record's spent commitment, either the cumulative accounting holds or
-  -- the two spent encodings collide. The call's previous spend needs no bound
-  -- premise: the source guard bounds the new spend.
+  -- FullAccountGrantSecurityProperties.cumulative-spend, with its
+  -- SpentOpeningsAgree premise replaced by a collision alternative. E is the
+  -- evidence of an accepted withdrawal; the statement uses its grant record
+  -- and, through ScopeAdmitted, the call's spent opening and spend guards.
+  -- For a claimed opening (salt′, total) of the record's spent commitment,
+  -- either the call opens it (same salt, spentPrev = total), the new spend is
+  -- total + amount and within the scope cap; or the two spent encodings
+  -- collide. The call's previous spend needs no bound premise: the source
+  -- guard bounds the new spend.
   cumulative-spend-or-collision : ∀ {H c op ctx ga xs s} (E : GrantCallEvidence c op ctx ga xs s) {salt′ total} →
     EncodesThenHashes P H (commitmentLayout spent) →
     Bytes32 (salt ga) → Bytes32 salt′ → total < 256 ^ 16 →

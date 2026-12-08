@@ -20,6 +20,7 @@ open import Conformance.CommitmentEncoding using (Layout; Canonical; octets; uin
 open import Conformance.CommitmentLayouts using (Commitment; spent; object; presentCaller; commitmentLayout)
 open import Conformance.FullAccountTypes using (Value; nat; bool; tuple; some; Bytes; Atom; Primitives;
   persistentHash; success; pad; Context; caller)
+import Conformance.FullAccountBody
 import Conformance.FullAccountCrypto
 import Conformance.FullAccountGrant
 import Conformance.FullAccountGrantScope
@@ -45,8 +46,10 @@ Bytes32 = Canonical (octets 32)
 -- The atoms hashed by the grant commitments of FullAccountBody, in source order.
 module Openings (P : Primitives) where
   open Conformance.FullAccountCrypto P using (b32; u8; u128; contract)
-  open Conformance.FullAccountGrant P using (GrantAuth; salt)
-  open Conformance.FullAccountGrantScope P using (IntendedPolicy; policySalt; callerPolicy; unrestricted; pinned)
+  open Conformance.FullAccountBody P using (Operation)
+  open Conformance.FullAccountGrant P using (GrantAuth; salt; recipientKind; pinnedRecipient; maxCoinValue)
+  open Conformance.FullAccountGrantScope P using (IntendedPolicy; policySalt; asset; recipientTag; recipientAddress;
+    coinMaximum; callerPolicy; unrestricted; pinned; callAsset)
 
   -- spentCommit salt total
   spentOpening : Value → ℕ → List Atom
@@ -72,6 +75,24 @@ module Openings (P : Primitives) where
           kindShape : Canonical (uint 1) kind
           recipientShape : Bytes32 recipient
           maximumBound : maximum < 256 ^ 16
+
+  -- The two object openings compared by ObjectOpeningsAgree within
+  -- RelevantOpeningsAgree: the call's, from its grant arguments, and the
+  -- intended policy's.
+  CallObjectCanonical : Operation → Context → List Value → GrantAuth → Set
+  CallObjectCanonical op ctx xs ga =
+    CanonicalObject (salt ga) (callAsset op ctx xs) (recipientKind ga) (pinnedRecipient ga) (maxCoinValue ga)
+
+  callObjectBytes : Operation → Context → List Value → GrantAuth → Bytes
+  callObjectBytes op ctx xs ga =
+    objectBytes (salt ga) (callAsset op ctx xs) (recipientKind ga) (pinnedRecipient ga) (maxCoinValue ga)
+
+  PolicyObjectCanonical : IntendedPolicy → Set
+  PolicyObjectCanonical p =
+    CanonicalObject (policySalt p) (asset p) (nat (recipientTag p)) (recipientAddress p) (coinMaximum p)
+
+  policyObjectBytes : IntendedPolicy → Bytes
+  policyObjectBytes p = objectBytes (policySalt p) (asset p) (nat (recipientTag p)) (recipientAddress p) (coinMaximum p)
 
   -- The hash inside callerCommit salt (some address).
   callerOpening : Value → Value → List Atom
