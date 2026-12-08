@@ -93,12 +93,13 @@ import Passport.SpendSafetyProperties
 
 ### Who authorized a call?
 
-Suppose the token is available and every honest signing with its key and digest in the same trace matches the whole verified request. Then either an approved honest signing produced that request or the attacker controls its key. Distinct canonical inputs have different encodings for a fixed layout, even if their hashes coincide.
+Suppose the token is available and every honest signing with its key and digest in the same trace matches the whole verified request. Then either an approved honest signing produced that request or the attacker controls its key. Distinct canonical inputs have different encodings for a fixed layout, even if their hashes coincide. Hence, for the spent, object and caller grant commitments, two canonical openings with the same digest agree, or their encodings are an explicit collision of a byte-level hash. That the native hash applies this hash to these encodings is an assumption.
 
 ```agda
 import Passport.AccountRequestDispatchProperties
 import Passport.AccountSecurityProperties
 import Passport.CommitmentEncodingProperties
+import Passport.CommitmentBindingProperties
 ```
 
 ### Grants, devices and recovery over time
