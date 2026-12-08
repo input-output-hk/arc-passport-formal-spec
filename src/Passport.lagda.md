@@ -103,7 +103,7 @@ import Passport.CommitmentEncodingProperties
 
 ### Grant commitment binding
 
-The grant scope and spending theorems assume that equal commitment digests come from equal openings (`SpentOpeningsAgree`, `ObjectOpeningsAgree`, `CallerOpeningsAgree`, `RelevantOpeningsAgree`). These premises follow from one assumption about the native hash: it computes a byte-level hash `H` of the fixed-layout encoding. Then two canonical openings with the same digest agree, or their encodings are two distinct byte strings with the same `H` digest. The cumulative spend of an accepted withdrawal follows in the same way.
+The grant scope and spending theorems assume that equal commitment digests come from equal openings (`SpentOpeningsAgree`, `ObjectOpeningsAgree`, `CallerOpeningsAgree`, `RelevantOpeningsAgree`). Assume that successful primitive hash results equal the byte-level hash `H` of their fixed-layout encodings. For two canonical openings of one layout with the same digest, the openings agree or their encodings are distinct byte strings with the same `H` digest. Excluding a collision for the compared pair gives the corresponding opening-agreement premise. The cumulative-spend reduction likewise concludes the spending bound or an explicit collision.
 
 ```agda
 import Passport.CommitmentBindingProperties

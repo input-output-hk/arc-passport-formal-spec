@@ -355,14 +355,19 @@ coin ownership, conservation and ledger reconciliation remain platform obligatio
 ### Checked collision reductions
 
 [`Passport.CommitmentBindingProperties`](../src/Passport/CommitmentBindingProperties.agda)
-checks `ObjectOpeningsAgree`, `CallerOpeningsAgree`, `RelevantOpeningsAgree`
-and `SpentOpeningsAgree` for one call. It does not check `HistoryAgreement`. Let `H` be a
+proves agreement corollaries for `ObjectOpeningsAgree`, `CallerOpeningsAgree`,
+`RelevantOpeningsAgree` and `SpentOpeningsAgree` under their stated canonicality,
+hash-correspondence and pair-local no-collision assumptions. It does not check
+`HistoryAgreement`. Let `H` be a
 byte-level hash. Assume
 [`EncodesThenHashes`](../src/Conformance/CommitmentBinding.agda): on canonical
 openings of one layout, a successful `persistentHash` result is `H` of the
 fixed-layout encoding. Two canonical openings with the same digest then agree,
 or their encodings are a `Collision`: two distinct octet strings with one
 `H` digest. Equality of the encodings is decidable, so no classical axiom is used.
+
+Every row assumes the `EncodesThenHashes` correspondence for its relevant layout.
+The agreement rows also require the listed pair-local no-collision conditions.
 
 | Result | Proves | Remaining premises |
 | --- | --- | --- |
