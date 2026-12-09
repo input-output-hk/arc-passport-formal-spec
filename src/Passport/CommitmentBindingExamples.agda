@@ -21,6 +21,7 @@ open import Conformance.CommitmentLayouts using (spent; commitmentLayout)
 open import Conformance.FullAccountExecution using (Run; run)
 open import Conformance.FullAccountTypes
 import Passport.CommitmentBindingProperties as Properties
+import Conformance.FullAccountBody as Body
 
 byteCount : Bytes → Value
 byteCount bs = nat (length bs)
@@ -109,7 +110,6 @@ module CallerExamples where
   open Openings callerPrimitives
   module CallerProof = Properties.Grants callerPrimitives
   open import Conformance.FullAccountBody callerPrimitives using (callerCommit)
-  import Conformance.FullAccountGrantScopeProof callerPrimitives as ScopeProof
 
   address address′ : Value
   address = bytes (replicate 32 8)
@@ -135,9 +135,15 @@ module CallerExamples where
     callerCommitted callerCommitted′) ≡ false
   caller-distinct = refl
 
-  -- A successful present-caller opening cannot equal the reserved zero value.
-  reserved-zero-rejected : nat 96 Relation.Binary.PropositionalEquality.≢ zero32
-  reserved-zero-rejected = ScopeProof.caller-commit-nonzero salt address callerCommitted
+  -- A successful hash of zero is rejected by the present-caller guard.
+  zeroPrimitives : Primitives
+  zeroPrimitives = record primitives { persistentHash = λ _ → success zero32 }
+
+  module Zero = Body zeroPrimitives
+
+  reserved-zero-rejected : Zero.callerCommit salt (some address) empty ≡
+    rejected (assertion "reserved caller commitment")
+  reserved-zero-rejected = refl
 
 module ObjectExamples where
   open import Conformance.CommitmentLayouts using (object)
