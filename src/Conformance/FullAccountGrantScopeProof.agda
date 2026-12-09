@@ -51,6 +51,10 @@ private
     rejected e ≡ accepted v t es → ⊥
   rejected≠accepted ()
 
+-- Successful runs of the same deterministic computation return the same value.
+same-run-result : ∀ {A : Set} {m : M A} {s x y t u} → Run m s x t → Run m s y u → x ≡ y
+same-run-result = same-answer
+
 -- callerCommit rejects zero for a present caller. This distinguishes the
 -- unrestricted sentinel without assuming separation as a cryptographic axiom.
 caller-commit-nonzero : ∀ salt′ address {s v} →
@@ -136,6 +140,12 @@ private
   ...     | false with Account.validState s
   ...       | false = ⊥-elim (rejected≠accepted execution)
   ...       | true = execution
+
+-- Expose the checked-to-execute conversion for downstream reductions.
+checked-grant-execution : ∀ c op ctx xs {s v t es} →
+  Runtime.checked (Runtime.grant c op) ctx xs s ≡ accepted v t es →
+  Runtime.execute (Runtime.grant c op) ctx xs s ≡ accepted v t es
+checked-grant-execution = checked-grant-run
 
 runtime-grant-scope : ∀ c op ctx xs → Withdrawal op → ∀ {s v t es p} →
   Runtime.checked (Runtime.grant c op) ctx xs s ≡ accepted v t es →

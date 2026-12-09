@@ -101,6 +101,14 @@ import Passport.AccountSecurityProperties
 import Passport.CommitmentEncodingProperties
 ```
 
+### Grant commitment binding
+
+The grant scope and spending theorems assume that equal commitment digests come from equal openings (`SpentOpeningsAgree`, `ObjectOpeningsAgree`, `CallerOpeningsAgree`, `RelevantOpeningsAgree`). Assume that successful primitive hash results equal the byte-level hash `H` of their fixed-layout encodings. For two canonical openings of one layout with the same digest, the openings agree or their encodings are distinct byte strings with the same `H` digest. Excluding a collision for the compared pair gives the corresponding opening-agreement premise. The cumulative-spend reduction likewise concludes the spending bound or an explicit collision. For an accepted grant call with an intended grant witness opening its policy, the scope reduction concludes the intended semantic scope or a collision for the object pair or the caller actually observed. It retains explicit canonicality and hash-correspondence assumptions.
+
+```agda
+import Passport.CommitmentBindingProperties
+```
+
 ### Grants, devices and recovery over time
 
 Grant withdrawals preserve account authority, and a revoked grant or removed device entry stays excluded until reissue or reintroduction. Recovery finalisation enacts a submission that occurred in the account history.
@@ -193,6 +201,7 @@ import Midnight.ContractDSL.Storage.Properties
 import Conformance.Wire
 import Conformance.VMWire
 import Passport.AccountCustodyExamples
+import Passport.CommitmentBindingExamples
 import Passport.MovementAccountingExamples
 import Passport.SnapshotReportExamples
 import Passport.SnapshotSyncExamples
