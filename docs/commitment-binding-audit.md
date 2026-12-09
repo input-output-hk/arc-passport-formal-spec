@@ -375,10 +375,10 @@ The agreement rows also require the listed pair-local no-collision conditions.
 | `object-openings-agree` | `ObjectOpeningsAgree` | `CanonicalObject` on both sides, no collision for that pair |
 | `caller-openings-agree` | `CallerOpeningsAgree` | `CallerPairBound`: 32-byte fields, no collision for that pair |
 | `relevant-openings-agree` | `RelevantOpeningsAgree` | the object premises, and `CallerBound` for every observed caller of a pinned policy |
-| `cumulative-spend-or-collision` | the conclusion of `cumulative-spend`, or a collision | 32-byte salts and a bounded claimed total; the call's previous spend is bounded by the source guard |
+| `cumulative-spend-or-collision` | the conclusion of `cumulative-spend`, or a collision | accepted grant-call evidence, a successful opening of its stored spent commitment, 32-byte salts and a bounded claimed total; the call's previous spend is bounded by the source guard |
 | `scope-enforced-or-collision` | semantic scope, or a collision for the actual object pair or observed caller pair | admitted scope and coin, intended policy opening, canonical fields and object/caller hash correspondence |
 | `evidence-scope-or-collision` | semantic scope, or the same pair-specific collision, for the record read by the accepted call | grant-call evidence, intended grant witness and the same canonicality and correspondence assumptions |
-| `runtime-grant-scope-or-collision` | accepted runtime grant evidence together with semantic scope or the same pair-specific collision | checked runtime execution, intended grant witness and the same canonicality and correspondence assumptions |
+| `runtime-grant-scope-or-collision` | accepted runtime grant evidence together with semantic scope or the same pair-specific collision | `Withdrawal op`, checked runtime execution, intended grant witness and the same canonicality and correspondence assumptions |
 
 The collision-alternative rows do not assume collision absence. A caller collision
 includes the address observed in the execution and the equality witnessing that
