@@ -31,6 +31,7 @@ open import Conformance.CommitmentLayouts using (spent; object; presentCaller; c
 open import Conformance.FullAccountExecution using (Run)
 open import Conformance.FullAccountTypes
 import Conformance.CommitmentBindingProof as Proof
+import Conformance.FullAccount as Account
 
 private variable
   layout : Layout
@@ -64,7 +65,7 @@ module Grants (P : Primitives) where
   open import Conformance.FullAccountGrantSecurity P using (SpentOpeningsAgree; GrantCallEvidence; grantRecord; ScopeAdmitted; CoinAdmitted)
   open import Conformance.FullAccountLayouts using (grantSpentCommitment; grantScope; scopeCap)
   module G = Proof.Source P
-  import Conformance.FullAccountGrantScopeProof P as ScopeProof
+  module Runtime = Account.AccountSemantics P
 
   -- Spent commitments. Two successful runs of spentCommit with the same
   -- digest: the salts and the numeric totals agree, or their encodings collide.
@@ -180,14 +181,14 @@ module Grants (P : Primitives) where
   -- Runtime validation and an intended grant witness identify the actual
   -- record before the same pair-specific collision reduction is applied.
   runtime-grant-scope-or-collision : ∀ {H} c op ctx xs → Withdrawal op → ∀ {s v t es p} →
-    ScopeProof.Runtime.checked (ScopeProof.Runtime.grant c op) ctx xs s ≡ accepted v t es →
-    IntendedGrant c ctx (ScopeProof.Runtime.parseGrantAuth c op xs) s p →
+    Runtime.checked (Runtime.grant c op) ctx xs s ≡ accepted v t es →
+    IntendedGrant c ctx (Runtime.parseGrantAuth c op xs) s p →
     EncodesThenHashes P H (commitmentLayout object) →
     EncodesThenHashes P H (commitmentLayout presentCaller) →
-    CallObjectCanonical op ctx (ScopeProof.Runtime.grantArguments xs) (ScopeProof.Runtime.parseGrantAuth c op xs) →
-    PolicyObjectCanonical p → CallerCanonical ctx (ScopeProof.Runtime.parseGrantAuth c op xs) p →
-    GrantCallEvidence c op ctx (ScopeProof.Runtime.parseGrantAuth c op xs) (ScopeProof.Runtime.grantArguments xs) s ×
-    (SemanticScope op ctx (ScopeProof.Runtime.parseGrantAuth c op xs) (ScopeProof.Runtime.grantArguments xs) p ⊎
-      (Collision H (callObjectBytes op ctx (ScopeProof.Runtime.grantArguments xs) (ScopeProof.Runtime.parseGrantAuth c op xs))
-        (policyObjectBytes p) ⊎ CallerCollision H ctx (ScopeProof.Runtime.parseGrantAuth c op xs) p))
+    CallObjectCanonical op ctx (Runtime.grantArguments xs) (Runtime.parseGrantAuth c op xs) →
+    PolicyObjectCanonical p → CallerCanonical ctx (Runtime.parseGrantAuth c op xs) p →
+    GrantCallEvidence c op ctx (Runtime.parseGrantAuth c op xs) (Runtime.grantArguments xs) s ×
+    (SemanticScope op ctx (Runtime.parseGrantAuth c op xs) (Runtime.grantArguments xs) p ⊎
+      (Collision H (callObjectBytes op ctx (Runtime.grantArguments xs) (Runtime.parseGrantAuth c op xs))
+        (policyObjectBytes p) ⊎ CallerCollision H ctx (Runtime.parseGrantAuth c op xs) p))
   runtime-grant-scope-or-collision = G.runtime-grant-scope-or-collision
